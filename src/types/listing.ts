@@ -9,6 +9,18 @@ export type ListingUnitType =
   | 'PACK'
   | 'SET';
 
+export const UNIT_TYPE_LABELS: Record<ListingUnitType, string> = {
+  SINGLE: 'Single Unit',
+  MALE: 'Single Male',
+  FEMALE: 'Single Female',
+  PAIR: 'Pair (1 Male + 1 Female)',
+  TRIO: 'Trio (1M + 2F or 2M + 1F)',
+  '1M_2F': 'Breeder Set (1 Male + 2 Females)',
+  GROUP: 'Group / Colony',
+  PACK: 'Quantity Pack',
+  SET: 'Complete Set',
+};
+
 export type ListingStatus =
   | 'DRAFT'
   | 'PENDING_REVIEW'
@@ -17,6 +29,26 @@ export type ListingStatus =
   | 'REQUEST_CHANGES'
   | 'SUSPENDED'
   | 'OUT_OF_STOCK';
+
+export interface SupportingDocument {
+  id: string;
+  name: string;
+  url: string;
+  uploaded_at: string;
+  document_type: string; // e.g. 'Permit', 'Source Verification', 'CITES/Wildlife Certificate'
+  verification_status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  admin_notes?: string;
+  verified_by?: string;
+  verified_at?: string;
+}
+
+export interface ModerationHistoryEvent {
+  date: string;
+  action: string;
+  note?: string;
+  admin_id?: string;
+  admin_name?: string;
+}
 
 export interface Listing {
   id: string;
@@ -40,10 +72,25 @@ export interface Listing {
   boost_start?: string;
   boost_end?: string;
 
-  // Moderation notes
+  // Moderation notes & Phase 3 extensions
   admin_notes?: string;
+  rejection_reason?: string;
+  change_request_notes?: string;
+  suspension_reason?: string;
   reviewed_by?: string;
   reviewed_at?: string;
+  previous_status?: ListingStatus;
+  last_edited_at?: string;
+  moderation_history?: ModerationHistoryEvent[];
+
+  // Restricted species documentation
+  requires_documentation?: boolean;
+  supporting_documents?: SupportingDocument[];
+
+  // Soft delete flag
+  is_deleted?: boolean;
+  deleted_at?: string;
+  deleted_by?: string;
 
   // Location & Logistics
   location_id: string;
@@ -62,7 +109,6 @@ export interface Listing {
   age?: string;
   size?: string;
   grade?: string;
-  color?: string;
   strain?: string;
   water_type?: string;
   temperature?: string;
@@ -71,54 +117,40 @@ export interface Listing {
   diet?: string;
   compatibility?: string;
   breeding_info?: string;
-  seller_notes?: string;
 
-  // --- Fish Food Specs ---
+  // --- Accessories Specs ---
   brand?: string;
+  model?: string;
+  condition?: 'NEW' | 'USED';
+  warranty?: string;
+
+  // --- Food Specs ---
   food_type?: string;
-  target_species?: string;
   weight?: string;
   protein_pct?: string;
   fat_pct?: string;
   fiber_pct?: string;
   moisture_pct?: string;
   ingredients?: string;
-  stage?: string;
 
-  // --- Accessory Specs ---
-  model?: string;
-  condition?: 'NEW' | 'USED';
-  warranty?: string;
-
-  // --- Plant Specs ---
-  difficulty?: string;
+  // --- Plants Specs ---
+  difficulty?: 'EASY' | 'MODERATE' | 'ADVANCED';
   light_req?: string;
   co2_req?: string;
   growth_rate?: string;
 
-  // --- Service Specs ---
+  // --- Services Specs ---
   service_type?: string;
-  price_type?: 'FIXED' | 'STARTING_FROM';
+  price_type?: 'FIXED' | 'STARTING_FROM' | 'QUOTE_BASED';
   service_radius?: number;
   working_days?: string;
   working_hours?: string;
   home_visit?: boolean;
   emergency_service?: boolean;
 
+  // Status & metadata
   status: ListingStatus;
   views_count?: number;
   created_at: string;
   updated_at: string;
 }
-
-export const UNIT_TYPE_LABELS: Record<ListingUnitType, string> = {
-  SINGLE: 'Single Piece',
-  MALE: 'Male Only',
-  FEMALE: 'Female Only',
-  PAIR: 'Pair (1 Male + 1 Female)',
-  TRIO: 'Trio (1 Male + 2 Female)',
-  '1M_2F': '1 Male + 2 Female Breeding Trio',
-  GROUP: 'Group / Colony',
-  PACK: 'Pack',
-  SET: 'Set / Combo',
-};

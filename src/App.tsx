@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { LocationProvider } from './context/LocationContext';
 import { WishlistProvider } from './context/WishlistContext';
 import { CartProvider } from './context/CartContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { Navbar } from './components/common/Navbar';
 import { MobileNav } from './components/common/MobileNav';
 import { Footer } from './components/common/Footer';
@@ -40,9 +41,13 @@ import { SellerRequestsPage } from './pages/seller/SellerShells';
 
 // Admin Pages
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminModerationQueuePage } from './pages/admin/AdminModerationQueuePage';
 import { AdminListingsPage } from './pages/admin/AdminListingsPage';
 import { AdminListingReviewPage } from './pages/admin/AdminListingReviewPage';
 import { AdminSellersPage } from './pages/admin/AdminSellersPage';
+import { AdminSellerDetailPage } from './pages/admin/AdminSellerDetailPage';
+import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+import { AdminRestrictedSpeciesPage } from './pages/admin/AdminRestrictedSpeciesPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminSpeciesPage } from './pages/admin/AdminSpeciesPage';
@@ -98,14 +103,6 @@ const AppLayout: React.FC = () => {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/account/profile"
-            element={
-              <ProtectedRoute allowedRoles={['BUYER', 'SELLER', 'ADMIN']}>
-                <BuyerAccountPage />
-              </ProtectedRoute>
-            }
-          />
           <Route path="/account/wishlist" element={<WishlistPage />} />
           <Route path="/account/cart" element={<CartPage />} />
           <Route
@@ -117,8 +114,7 @@ const AppLayout: React.FC = () => {
             }
           />
 
-          {/* Seller Protected Routes */}
-          <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
+          {/* Seller Routes */}
           <Route
             path="/seller/dashboard"
             element={
@@ -152,14 +148,6 @@ const AppLayout: React.FC = () => {
             }
           />
           <Route
-            path="/seller/listings/edit/:id"
-            element={
-              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
-                <ListingFormPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="/seller/inventory"
             element={
               <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
@@ -176,13 +164,21 @@ const AppLayout: React.FC = () => {
             }
           />
 
-          {/* Admin Protected Routes */}
+          {/* Admin Routes */}
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
           <Route
             path="/admin/dashboard"
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/moderation"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminModerationQueuePage />
               </ProtectedRoute>
             }
           />
@@ -207,6 +203,30 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminSellersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/sellers/:id"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminSellerDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/reports"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/restricted-species"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminRestrictedSpeciesPage />
               </ProtectedRoute>
             }
           />
@@ -258,15 +278,15 @@ const AppLayout: React.FC = () => {
           <Route path="/legal/buyer-terms" element={<BuyerTermsPage />} />
           <Route path="/legal/cookies" element={<CookiePolicyPage />} />
           <Route path="/legal/restricted-species" element={<RestrictedSpeciesPage />} />
-          <Route path="/legal/report" element={<ReportListingPage />} />
+          <Route path="/legal/report-listing" element={<ReportListingPage />} />
 
           {/* 404 Fallback */}
           <Route
             path="*"
             element={
-              <div className="min-h-[60vh] flex flex-col items-center justify-center p-4 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-ocean-900 border border-ocean-800 text-cyanGlow flex items-center justify-center text-3xl mb-4">
-                  404
+              <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center">
+                <div className="w-16 h-16 rounded-full bg-ocean-900 flex items-center justify-center text-2xl mb-4 border border-ocean-700">
+                  🐟
                 </div>
                 <h1 className="text-2xl font-bold text-white font-heading">Page Not Found</h1>
                 <p className="text-xs text-slate-400 max-w-sm mt-1 mb-6">
@@ -291,13 +311,15 @@ export const App: React.FC = () => {
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
-          <LocationProvider>
-            <WishlistProvider>
-              <CartProvider>
-                <AppLayout />
-              </CartProvider>
-            </WishlistProvider>
-          </LocationProvider>
+          <NotificationProvider>
+            <LocationProvider>
+              <WishlistProvider>
+                <CartProvider>
+                  <AppLayout />
+                </CartProvider>
+              </WishlistProvider>
+            </LocationProvider>
+          </NotificationProvider>
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>

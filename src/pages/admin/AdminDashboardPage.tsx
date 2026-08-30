@@ -5,15 +5,12 @@ import { AdminNav } from '../../components/admin/AdminNav';
 import {
   Users,
   Store,
-  Clock,
-  CheckCircle2,
-  MapPin,
-  Fish,
-  Activity,
-  ArrowRight,
   FileText,
   RotateCcw,
   Package,
+  AlertTriangle,
+  Flame,
+  ShieldAlert,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
@@ -21,14 +18,28 @@ export const AdminDashboardPage: React.FC = () => {
   const { showToast } = useToast();
   const [kpis, setKpis] = useState(dbService.getAdminKpis());
   const [pendingListings, setPendingListings] = useState(
-    dbService.getListings().filter((l) => l.status === 'PENDING_REVIEW')
+    dbService.getListings().filter((l) => l.status === 'PENDING_REVIEW' || l.status === 'REQUEST_CHANGES')
   );
-  const [recentAuditLogs, setRecentAuditLogs] = useState(dbService.getAuditLogs().slice(0, 5));
+  const [pendingSellers, setPendingSellers] = useState(
+    dbService.getSellers().filter((s) => s.status === 'PENDING' || s.status === 'UNDER_REVIEW')
+  );
+  const [openReports, setOpenReports] = useState(
+    dbService.getReports().filter((r) => r.status === 'OPEN' || r.status === 'INVESTIGATING')
+  );
+  const [recentAuditLogs, setRecentAuditLogs] = useState(dbService.getAuditLogs().slice(0, 6));
 
   const loadData = () => {
     setKpis(dbService.getAdminKpis());
-    setPendingListings(dbService.getListings().filter((l) => l.status === 'PENDING_REVIEW'));
-    setRecentAuditLogs(dbService.getAuditLogs().slice(0, 5));
+    setPendingListings(
+      dbService.getListings().filter((l) => l.status === 'PENDING_REVIEW' || l.status === 'REQUEST_CHANGES')
+    );
+    setPendingSellers(
+      dbService.getSellers().filter((s) => s.status === 'PENDING' || s.status === 'UNDER_REVIEW')
+    );
+    setOpenReports(
+      dbService.getReports().filter((r) => r.status === 'OPEN' || r.status === 'INVESTIGATING')
+    );
+    setRecentAuditLogs(dbService.getAuditLogs().slice(0, 6));
   };
 
   useEffect(() => {
@@ -57,33 +68,34 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Page Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-ocean-800/80">
           <div>
-            <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30">
-              System Administration
+            <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30 flex items-center gap-1.5 w-fit">
+              <Flame className="w-3.5 h-3.5" />
+              <span>Operations Overview</span>
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-heading mt-1">
-              Platform Overview & Metrics
+              Admin Command Center
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Live marketplace analytics across Dakshina Kannada & Udupi
+              Live marketplace moderation, trust & safety across Dakshina Kannada & Udupi
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleResetData}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ocean-900 hover:bg-ocean-850 border border-ocean-700 text-slate-300 text-xs font-semibold transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset to Seed Data</span>
+              <span>Reset Database</span>
             </button>
             
             <Link
-              to="/admin/listings"
+              to="/admin/moderation"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 text-xs font-bold transition-all shadow-glow-cyan"
             >
-              <span>Moderate Listings</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <Flame className="w-3.5 h-3.5" />
+              <span>Open Moderation Queue</span>
             </Link>
           </div>
         </div>
@@ -91,196 +103,227 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Real KPI Cards Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
           
-          {/* Total Users */}
-          <div className="p-4 rounded-2xl glass-panel border border-ocean-700/80 space-y-1">
+          {/* Pending Moderation Queue */}
+          <Link
+            to="/admin/moderation"
+            className="p-4 rounded-2xl glass-panel border border-cyan-500/40 hover:border-cyanGlow space-y-1 transition-all group"
+          >
             <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Total Users</span>
-              <Users className="w-4 h-4 text-cyanGlow" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-cyanGlow">Triage Queue</span>
+              <Flame className="w-4 h-4 text-cyanGlow group-hover:scale-110 transition-transform" />
             </div>
-            <div className="text-2xl font-extrabold text-white font-mono">{kpis.totalUsers}</div>
-            <p className="text-[10px] text-slate-400">{kpis.totalBuyers} Buyers • {kpis.totalSellers} Sellers</p>
-          </div>
+            <div className="text-2xl font-extrabold text-cyanGlow font-mono">
+              {pendingSellers.length + pendingListings.length + openReports.length}
+            </div>
+            <p className="text-[10px] text-slate-400">Items Needing Action</p>
+          </Link>
+
+          {/* Pending Sellers */}
+          <Link
+            to="/admin/sellers"
+            className="p-4 rounded-2xl glass-panel border border-amber-500/30 hover:border-amber-400 space-y-1 transition-all group"
+          >
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Pending Sellers</span>
+              <Store className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+            </div>
+            <div className="text-2xl font-extrabold text-white font-mono">{kpis.pendingSellers}</div>
+            <p className="text-[10px] text-slate-400">{kpis.approvedSellers} Verified Active</p>
+          </Link>
 
           {/* Pending Listings */}
           <Link
             to="/admin/listings"
-            className="p-4 rounded-2xl glass-panel border border-amber-500/40 bg-amber-950/20 space-y-1 shadow-sm hover:border-amber-400 transition-colors"
+            className="p-4 rounded-2xl glass-panel border border-ocean-700/80 hover:border-aqua-500/40 space-y-1 transition-all group"
           >
-            <div className="flex items-center justify-between text-amber-400">
+            <div className="flex items-center justify-between text-slate-400">
               <span className="text-[11px] font-semibold uppercase tracking-wider">Pending Listings</span>
-              <Clock className="w-4 h-4 text-amber-400" />
+              <Package className="w-4 h-4 text-cyanGlow group-hover:scale-110 transition-transform" />
             </div>
-            <div className="text-2xl font-extrabold text-amber-300 font-mono">{kpis.pendingListings}</div>
-            <p className="text-[10px] text-amber-400/80">Requires moderation</p>
+            <div className="text-2xl font-extrabold text-white font-mono">{kpis.pendingListings}</div>
+            <p className="text-[10px] text-slate-400">{kpis.approvedListings} Live on Marketplace</p>
           </Link>
 
-          {/* Approved Listings */}
+          {/* Buyer Reports */}
           <Link
-            to="/admin/listings"
-            className="p-4 rounded-2xl glass-panel border border-emerald-500/40 bg-emerald-950/20 space-y-1 hover:border-emerald-400 transition-colors"
-          >
-            <div className="flex items-center justify-between text-emerald-400">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Live Listings</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            </div>
-            <div className="text-2xl font-extrabold text-emerald-300 font-mono">{kpis.approvedListings}</div>
-            <p className="text-[10px] text-emerald-400/80">Active in marketplace</p>
-          </Link>
-
-          {/* Approved Sellers */}
-          <Link
-            to="/admin/sellers"
-            className="p-4 rounded-2xl glass-panel border border-ocean-700/80 space-y-1 hover:border-cyanGlow transition-colors"
+            to="/admin/reports"
+            className="p-4 rounded-2xl glass-panel border border-rose-500/30 hover:border-rose-400 space-y-1 transition-all group"
           >
             <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Verified Farms</span>
-              <Store className="w-4 h-4 text-cyanGlow" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-300">Open Reports</span>
+              <AlertTriangle className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform" />
             </div>
-            <div className="text-2xl font-extrabold text-white font-mono">{kpis.approvedSellers}</div>
-            <p className="text-[10px] text-slate-400">{kpis.pendingSellers} Pending verification</p>
+            <div className="text-2xl font-extrabold text-white font-mono">{kpis.openReports}</div>
+            <p className="text-[10px] text-slate-400">{kpis.resolvedReports} Resolved</p>
           </Link>
 
-          {/* Total Species */}
-          <div className="p-4 rounded-2xl glass-panel border border-ocean-700/80 space-y-1">
+          {/* Restricted Species */}
+          <Link
+            to="/admin/restricted-species"
+            className="p-4 rounded-2xl glass-panel border border-ocean-700/80 hover:border-aqua-500/40 space-y-1 transition-all group"
+          >
             <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Species & Morphs</span>
-              <Fish className="w-4 h-4 text-cyanGlow" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Restricted Species</span>
+              <ShieldAlert className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
             </div>
-            <div className="text-2xl font-extrabold text-white font-mono">{kpis.totalSpecies}</div>
-            <p className="text-[10px] text-slate-400">{kpis.totalVarieties} Catalog Varieties</p>
-          </div>
+            <div className="text-2xl font-extrabold text-white font-mono">{kpis.restrictedSpecies}</div>
+            <p className="text-[10px] text-slate-400">Permit Controls Active</p>
+          </Link>
 
-          {/* DK & Udupi Locations */}
-          <div className="p-4 rounded-2xl glass-panel border border-ocean-700/80 space-y-1">
+          {/* Total Registered Users */}
+          <Link
+            to="/admin/users"
+            className="p-4 rounded-2xl glass-panel border border-ocean-700/80 hover:border-aqua-500/40 space-y-1 transition-all group"
+          >
             <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Active Locations</span>
-              <MapPin className="w-4 h-4 text-aqua-400" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider">User Directory</span>
+              <Users className="w-4 h-4 text-cyanGlow group-hover:scale-110 transition-transform" />
             </div>
-            <div className="text-2xl font-extrabold text-white font-mono">{kpis.activeLocations}</div>
-            <p className="text-[10px] text-slate-400">Across DK & Udupi</p>
-          </div>
+            <div className="text-2xl font-extrabold text-white font-mono">{kpis.totalUsers}</div>
+            <p className="text-[10px] text-slate-400">{kpis.totalBuyers} Buyers • {kpis.totalSellers} Sellers</p>
+          </Link>
 
         </div>
 
-        {/* Analytics Event Box */}
-        <div className="p-4 rounded-2xl bg-ocean-900/60 border border-ocean-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-cyanGlow/10 text-cyanGlow border border-cyanGlow/20">
-              <Activity className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">Event Tracking Engine (Real-Time Client Telemetry)</h3>
-              <p className="text-xs text-slate-400">
-                Logged <span className="text-cyanGlow font-mono font-bold">{kpis.totalLoggedEvents}</span> behavioral events (Searches, Product Views, Wishlist Adds, Cart Updates)
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-semibold">
-            Active Telemetry Feed
-          </span>
-        </div>
-
-        {/* Pending Listings Moderation Queue Preview */}
-        {pendingListings.length > 0 && (
-          <div className="space-y-4">
+        {/* Quick Triage Panels: 2 Columns */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          {/* Pending Sellers Card */}
+          <div className="glass-panel p-6 rounded-3xl border border-ocean-700/80 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Package className="w-5 h-5 text-amber-400" />
-                <h2 className="text-lg font-bold text-white font-heading">
-                  Pending Product Listings ({pendingListings.length})
+                <Store className="w-4 h-4 text-cyanGlow" />
+                <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+                  Pending Seller Applications ({pendingSellers.length})
                 </h2>
               </div>
-              <Link
-                to="/admin/listings"
-                className="text-xs font-semibold text-cyanGlow hover:underline"
-              >
-                View all in queue
+              <Link to="/admin/sellers" className="text-xs text-cyanGlow hover:underline font-semibold">
+                View All
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {pendingListings.slice(0, 3).map((item) => (
-                <div key={item.id} className="p-4 rounded-2xl glass-panel border border-ocean-700/80 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={item.images?.[0] || '/assets/other ornamental fishes.jpg'}
-                      alt=""
-                      className="w-12 h-12 rounded-xl object-cover border border-ocean-800"
-                    />
-                    <div className="space-y-0.5">
-                      <span className="font-bold text-sm text-white block truncate">{item.title}</span>
-                      <span className="text-xs font-mono text-cyanGlow">₹{item.selling_price}</span>
-                    </div>
-                  </div>
-                  <Link
-                    to={`/admin/listings/review/${item.id}`}
-                    className="w-full py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+            {pendingSellers.length > 0 ? (
+              <div className="space-y-3">
+                {pendingSellers.slice(0, 3).map((s) => (
+                  <div
+                    key={s.user_id}
+                    className="p-3.5 rounded-2xl bg-ocean-900/60 border border-ocean-800 flex items-center justify-between gap-3"
                   >
-                    <span>Inspect Listing</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={s.business_image || '/assets/aquarium services.jpg'}
+                        alt={s.business_name}
+                        className="w-10 h-10 rounded-xl object-cover border border-ocean-700"
+                      />
+                      <div>
+                        <h4 className="font-bold text-white text-xs">{s.business_name}</h4>
+                        <p className="text-[11px] text-slate-400">
+                          {s.seller_type} • {s.locality}, {s.taluk}
+                        </p>
+                      </div>
+                    </div>
 
-        {/* Audit Log Preview */}
-        <div className="space-y-4">
+                    <Link
+                      to={`/admin/sellers/${s.user_id}`}
+                      className="px-3 py-1 rounded-xl bg-aqua-500/20 text-cyanGlow hover:bg-aqua-500/30 text-xs font-bold border border-aqua-500/30 whitespace-nowrap"
+                    >
+                      Review
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 py-4 text-center">No pending seller applications.</p>
+            )}
+          </div>
+
+          {/* Pending Listings Card */}
+          <div className="glass-panel p-6 rounded-3xl border border-ocean-700/80 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-cyanGlow" />
+                <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+                  Listings Awaiting Moderation ({pendingListings.length})
+                </h2>
+              </div>
+              <Link to="/admin/listings" className="text-xs text-cyanGlow hover:underline font-semibold">
+                View All
+              </Link>
+            </div>
+
+            {pendingListings.length > 0 ? (
+              <div className="space-y-3">
+                {pendingListings.slice(0, 3).map((l) => (
+                  <div
+                    key={l.id}
+                    className="p-3.5 rounded-2xl bg-ocean-900/60 border border-ocean-800 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={l.images[0] || '/assets/other ornamental fishes.jpg'}
+                        alt={l.title}
+                        className="w-10 h-10 rounded-xl object-cover border border-ocean-700"
+                      />
+                      <div>
+                        <h4 className="font-bold text-white text-xs truncate max-w-[200px]">
+                          {l.title}
+                        </h4>
+                        <p className="text-[11px] text-slate-400">
+                          ₹{l.selling_price} • {l.stock_quantity} in stock
+                        </p>
+                      </div>
+                    </div>
+
+                    <Link
+                      to={`/admin/listings/review/${l.id}`}
+                      className="px-3 py-1 rounded-xl bg-aqua-500/20 text-cyanGlow hover:bg-aqua-500/30 text-xs font-bold border border-aqua-500/30 whitespace-nowrap"
+                    >
+                      Review
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 py-4 text-center">No pending listings.</p>
+            )}
+          </div>
+
+        </div>
+
+        {/* Recent Audit Trail Feed */}
+        <div className="glass-panel p-6 rounded-3xl border border-ocean-700/80 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-cyanGlow" />
-              <h2 className="text-lg font-bold text-white font-heading">Recent Moderation & System Audit History</h2>
+              <FileText className="w-4 h-4 text-cyanGlow" />
+              <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+                Recent Admin Operations & Audit Logs
+              </h2>
             </div>
-            <Link to="/admin/audit-logs" className="text-xs font-semibold text-cyanGlow hover:underline">
-              View full audit log
+            <Link to="/admin/audit-logs" className="text-xs text-cyanGlow hover:underline font-semibold">
+              Full Audit Trail
             </Link>
           </div>
 
-          <div className="glass-panel rounded-2xl border border-ocean-700/80 overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-300">
-                <thead className="bg-ocean-900/90 text-[10px] uppercase font-bold text-slate-400 border-b border-ocean-800">
-                  <tr>
-                    <th className="py-2.5 px-4">Action</th>
-                    <th className="py-2.5 px-4">Target</th>
-                    <th className="py-2.5 px-4">Admin / Operator</th>
-                    <th className="py-2.5 px-4">Details</th>
-                    <th className="py-2.5 px-4">Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ocean-800/60 font-mono">
-                  {recentAuditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-ocean-900/40">
-                      <td className="py-2.5 px-4">
-                        <span className="font-semibold text-cyanGlow text-[11px] font-sans">
-                          {log.action.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 font-sans text-white">
-                        {log.target_name || log.target_id}
-                      </td>
-                      <td className="py-2.5 px-4 font-sans text-slate-300">
-                        {log.admin_name}
-                      </td>
-                      <td className="py-2.5 px-4 font-sans text-slate-400 truncate max-w-xs">
-                        {log.reason || `Status: ${log.old_status} -> ${log.new_status}`}
-                      </td>
-                      <td className="py-2.5 px-4 text-[10px] text-slate-500">
-                        {new Date(log.timestamp).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {recentAuditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="p-3.5 rounded-2xl bg-ocean-900/60 border border-ocean-800 text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                  <span>{new Date(log.timestamp).toLocaleDateString()}</span>
+                  <span className="font-bold text-cyanGlow">{log.action}</span>
+                </div>
+                <h4 className="font-bold text-white text-xs">{log.target_name || log.target_id}</h4>
+                <p className="text-slate-300 text-[11px] line-clamp-2">
+                  {log.reason || 'Status updated.'}
+                </p>
+                <p className="text-[10px] text-slate-400 font-mono">Admin: {log.admin_name}</p>
+              </div>
+            ))}
           </div>
         </div>
+
       </main>
     </div>
   );

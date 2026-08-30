@@ -5,6 +5,7 @@ import { useLocation } from '../../context/LocationContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import { StatusBadge } from './StatusBadge';
+import { NotificationBell } from './NotificationBell';
 import {
   Fish,
   MapPin,
@@ -170,6 +171,9 @@ export const Navbar: React.FC = () => {
             >
               <Search className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
+
+            {/* Notifications Dropdown */}
+            <NotificationBell />
 
             {/* Wishlist Button with Badge */}
             <Link

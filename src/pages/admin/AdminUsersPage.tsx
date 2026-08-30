@@ -1,16 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { dbService } from '../../services/dbService';
 import { AdminNav } from '../../components/admin/AdminNav';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { User } from '../../types/auth';
-import { Search, CheckCircle2 } from 'lucide-react';
+import {
+  Search,
+  CheckCircle2,
+  ShieldAlert,
+} from 'lucide-react';
 
 export const AdminUsersPage: React.FC = () => {
+  const { user: currentAdmin } = useAuth();
+  const { showToast } = useToast();
+
   const [users, setUsers] = useState<User[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  useEffect(() => {
+  const [modalUser, setModalUser] = useState<User | null>(null);
+  const [modalAction, setModalAction] = useState<'SUSPEND' | 'BAN' | null>(null);
+  const [actionReason, setActionReason] = useState<string>('');
+
+  const loadUsers = () => {
     setUsers(dbService.getUsers());
+  };
+
+  useEffect(() => {
+    loadUsers();
   }, []);
 
   const filteredUsers = users.filter((u) => {
@@ -22,6 +39,57 @@ export const AdminUsersPage: React.FC = () => {
       u.email?.toLowerCase().includes(searchQuery.toLowerCase());
     return matchRole && matchQuery;
   });
+
+  const handleOpenAction = (targetUser: User, action: 'SUSPEND' | 'BAN') => {
+    setModalUser(targetUser);
+    setModalAction(action);
+    setActionReason('');
+  };
+
+  const handleUnsuspend = (targetUser: User) => {
+    if (!currentAdmin) return;
+    const ok = dbService.unsuspendUser(targetUser.id, currentAdmin.id, currentAdmin.name);
+    if (ok) {
+      showToast({
+        type: 'success',
+        title: 'Account Reactivated',
+        message: `${targetUser.name}'s account is now active.`,
+      });
+      loadUsers();
+    }
+  };
+
+  const handleConfirmModal = () => {
+    if (!modalUser || !currentAdmin || !actionReason.trim()) {
+      showToast({
+        type: 'error',
+        title: 'Reason Required',
+        message: 'Please provide a mandatory note explaining the reason.',
+      });
+      return;
+    }
+
+    if (modalAction === 'SUSPEND') {
+      dbService.suspendUser(modalUser.id, currentAdmin.id, currentAdmin.name, actionReason.trim());
+      showToast({
+        type: 'warning',
+        title: 'Account Suspended',
+        message: `${modalUser.name} has been suspended.`,
+      });
+    } else if (modalAction === 'BAN') {
+      dbService.banUser(modalUser.id, currentAdmin.id, currentAdmin.name, actionReason.trim());
+      showToast({
+        type: 'error',
+        title: 'Account Banned',
+        message: `${modalUser.name} has been permanently banned.`,
+      });
+    }
+
+    setModalUser(null);
+    setModalAction(null);
+    setActionReason('');
+    loadUsers();
+  };
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-ocean-950 text-slate-100">
@@ -37,7 +105,7 @@ export const AdminUsersPage: React.FC = () => {
               Registered Accounts ({users.length})
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Buyers, verified sellers, and platform administrators
+              Manage buyers, sellers, and admin roles with audit trail enforcement
             </p>
           </div>
         </div>
@@ -83,9 +151,9 @@ export const AdminUsersPage: React.FC = () => {
                   <th className="p-4">Role</th>
                   <th className="p-4">Phone (Verified)</th>
                   <th className="p-4">Email</th>
-                  <th className="p-4">Account Status</th>
+                  <th className="p-4">Status</th>
                   <th className="p-4">Joined Date</th>
-                  <th className="p-4">Last Active</th>
+                  <th className="p-4 text-right">Moderation Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ocean-800/60 text-slate-300">
@@ -121,12 +189,18 @@ export const AdminUsersPage: React.FC = () => {
                       </div>
                     </td>
 
-                    <td className="p-4 text-slate-400">
-                      {u.email || '-'}
-                    </td>
+                    <td className="p-4 text-slate-400">{u.email || '-'}</td>
 
                     <td className="p-4">
-                      <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/30">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          u.status === 'ACTIVE'
+                            ? 'text-emerald-300 bg-emerald-950 border-emerald-500/30'
+                            : u.status === 'SUSPENDED'
+                            ? 'text-amber-300 bg-amber-950 border-amber-500/30'
+                            : 'text-rose-300 bg-rose-950 border-rose-500/30'
+                        }`}
+                      >
                         {u.status}
                       </span>
                     </td>
@@ -135,8 +209,38 @@ export const AdminUsersPage: React.FC = () => {
                       {new Date(u.created_at).toLocaleDateString('en-IN')}
                     </td>
 
-                    <td className="p-4 text-slate-400">
-                      {new Date(u.last_login_at).toLocaleDateString('en-IN')}
+                    <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
+                      {u.role !== 'ADMIN' && (
+                        <>
+                          {u.status === 'ACTIVE' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAction(u, 'SUSPEND')}
+                              className="px-2.5 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-500/30 font-semibold"
+                            >
+                              Suspend
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleUnsuspend(u)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-500/30 font-semibold"
+                            >
+                              Reactivate
+                            </button>
+                          )}
+
+                          {u.status !== 'BANNED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAction(u, 'BAN')}
+                              className="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-500/30 font-semibold"
+                            >
+                              Ban
+                            </button>
+                          )}
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -146,6 +250,54 @@ export const AdminUsersPage: React.FC = () => {
         </div>
 
       </main>
+
+      {/* Confirmation Modal for Suspend / Ban */}
+      {modalUser && modalAction && (
+        <div className="fixed inset-0 z-50 bg-ocean-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full glass-panel-glow border-rose-500/50 p-6 rounded-3xl space-y-4 animate-in fade-in zoom-in-95">
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-rose-400" />
+              <span>
+                {modalAction === 'SUSPEND' ? 'Suspend Account' : 'Permanently Ban Account'}: {modalUser.name}
+              </span>
+            </h3>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-semibold text-slate-300">
+                Mandatory Reason (Recorded in audit logs):
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. Abusive reports, fraudulent listings, or violation of community guidelines."
+                value={actionReason}
+                onChange={(e) => setActionReason(e.target.value)}
+                className="w-full p-2.5 rounded-xl glass-input text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ocean-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalUser(null);
+                  setModalAction(null);
+                  setActionReason('');
+                }}
+                className="px-4 py-2 rounded-xl bg-ocean-900 text-slate-300 text-xs font-semibold hover:bg-ocean-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmModal}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-glow-rose"
+              >
+                Confirm {modalAction}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

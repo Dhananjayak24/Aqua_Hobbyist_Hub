@@ -7,11 +7,18 @@ export interface Category {
   image_url?: string;
   display_order: number;
   active: boolean;
+  disabled_reason?: string;
 }
 
 export type WaterType = 'FRESHWATER' | 'BRACKISH' | 'SALTWATER';
 export type Temperament = 'COMMUNITY' | 'SEMI_AGGRESSIVE' | 'AGGRESSIVE';
 export type CareLevel = 'EASY' | 'MODERATE' | 'ADVANCED';
+
+export type SpeciesRestrictionLevel =
+  | 'NORMAL'
+  | 'RESTRICTED'
+  | 'REQUIRES_DOCUMENTATION'
+  | 'NOT_ALLOWED';
 
 export interface Species {
   id: string;
@@ -22,6 +29,8 @@ export interface Species {
   temperament: Temperament;
   care_level: CareLevel;
   is_restricted: boolean;
+  restriction_level?: SpeciesRestrictionLevel;
+  restriction_notes?: string;
   active: boolean;
   image_url?: string;
   description?: string;
@@ -33,4 +42,5 @@ export interface Variety {
   name: string;
   morphs: string[];
   active: boolean;
+  disabled_reason?: string;
 }

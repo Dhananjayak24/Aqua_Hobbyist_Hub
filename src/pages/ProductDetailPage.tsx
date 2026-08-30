@@ -7,6 +7,7 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { UNIT_TYPE_LABELS } from '../types/listing';
 import { ProductCard } from '../components/common/ProductCard';
+import { ReportModal } from '../components/common/ReportModal';
 import {
   Heart,
   ShoppingCart,
@@ -21,6 +22,8 @@ import {
   MessageCircle,
   Sparkles,
   ChevronRight,
+  AlertTriangle,
+  Shield,
 } from 'lucide-react';
 
 export const ProductDetailPage: React.FC = () => {
@@ -32,6 +35,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const [quantity, setQuantity] = useState<number>(1);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
+  const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
 
   const listing = useMemo(() => {
     return id ? dbService.getListingById(id) : undefined;
@@ -443,10 +447,38 @@ export const ProductDetailPage: React.FC = () => {
                   <MessageCircle className="w-4 h-4 fill-current" />
                   <span>Chat with Breeder on WhatsApp</span>
                 </button>
+
+                <div className="pt-2 border-t border-ocean-800 flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5 text-cyanGlow" />
+                    <span>Verified listing</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsReportModalOpen(true)}
+                    className="text-slate-400 hover:text-amber-400 flex items-center gap-1 transition-colors"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Report Listing</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
         </div>
+
+        {/* Report Modal */}
+        {isReportModalOpen && (
+          <ReportModal
+            targetType="LISTING"
+            targetId={listing.id}
+            targetName={listing.title}
+            sellerId={seller?.user_id}
+            sellerName={seller?.business_name}
+            onClose={() => setIsReportModalOpen(false)}
+          />
+        )}
 
         {/* DESCRIPTION & TECHNICAL SPECIFICATIONS */}
         <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-ocean-700/80 space-y-6 shadow-xl">

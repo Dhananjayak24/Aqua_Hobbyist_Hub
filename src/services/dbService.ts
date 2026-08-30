@@ -1,13 +1,15 @@
 import { User } from '../types/auth';
 import { BuyerProfile } from '../types/buyer';
-import { SellerProfile, SellerStatus } from '../types/seller';
+import { SellerProfile } from '../types/seller';
 import { LocationItem } from '../types/location';
-import { Category, Species, Variety } from '../types/catalog';
-import { Listing, ListingStatus } from '../types/listing';
+import { Category, Species, Variety, SpeciesRestrictionLevel } from '../types/catalog';
+import { Listing } from '../types/listing';
 import { WishlistItem } from '../types/wishlist';
 import { CartItem } from '../types/cart';
 import { AuditLog } from '../types/audit';
 import { AnalyticsEvent } from '../types/analytics';
+import { Report } from '../types/report';
+import { NotificationItem } from '../types/notification';
 import {
   SEED_USERS,
   SEED_SELLERS,
@@ -17,6 +19,8 @@ import {
   SEED_VARIETIES,
   SEED_LISTINGS,
   SEED_AUDIT_LOGS,
+  SEED_REPORTS,
+  SEED_NOTIFICATIONS,
 } from './seedData';
 
 const STORAGE_KEYS = {
@@ -32,6 +36,8 @@ const STORAGE_KEYS = {
   CART: 'ahh_cart',
   AUDIT_LOGS: 'ahh_audit_logs',
   ANALYTICS_EVENTS: 'ahh_analytics_events',
+  REPORTS: 'ahh_reports',
+  NOTIFICATIONS: 'ahh_notifications',
 };
 
 // Safe LocalStorage helpers
@@ -63,13 +69,13 @@ class DatabaseService {
   public initDatabase(): void {
     if (this.initialized) return;
 
-    const DB_VERSION_KEY = 'ahh_db_version_v5';
-    const hasV5 = localStorage.getItem(DB_VERSION_KEY);
+    const DB_VERSION_KEY = 'ahh_db_version_v6';
+    const hasV6 = localStorage.getItem(DB_VERSION_KEY);
 
-    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV5) {
+    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV6) {
       setItem(STORAGE_KEYS.USERS, SEED_USERS);
     }
-    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV5) {
+    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV6) {
       setItem(STORAGE_KEYS.SELLERS, SEED_SELLERS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.BUYERS)) {
@@ -90,23 +96,29 @@ class DatabaseService {
       setItem(STORAGE_KEYS.BUYERS, initialBuyers);
     }
 
-    if (!hasV5 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
       setItem(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES);
     }
     if (!localStorage.getItem(STORAGE_KEYS.LOCATIONS)) {
       setItem(STORAGE_KEYS.LOCATIONS, SEED_LOCATIONS);
     }
-    if (!hasV5 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
       setItem(STORAGE_KEYS.SPECIES, SEED_SPECIES);
     }
-    if (!hasV5 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
       setItem(STORAGE_KEYS.VARIETIES, SEED_VARIETIES);
     }
-    if (!hasV5 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
       setItem(STORAGE_KEYS.LISTINGS, SEED_LISTINGS);
     }
-    if (!hasV5 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
       setItem(STORAGE_KEYS.AUDIT_LOGS, SEED_AUDIT_LOGS);
+    }
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.REPORTS)) {
+      setItem(STORAGE_KEYS.REPORTS, SEED_REPORTS);
+    }
+    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS)) {
+      setItem(STORAGE_KEYS.NOTIFICATIONS, SEED_NOTIFICATIONS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.WISHLIST)) {
       setItem(STORAGE_KEYS.WISHLIST, []);
@@ -118,7 +130,7 @@ class DatabaseService {
       setItem(STORAGE_KEYS.ANALYTICS_EVENTS, []);
     }
 
-    localStorage.setItem(DB_VERSION_KEY, '5.0.0');
+    localStorage.setItem(DB_VERSION_KEY, '6.0.0');
     this.initialized = true;
   }
 
@@ -143,11 +155,94 @@ class DatabaseService {
     const users = this.getUsers();
     const index = users.findIndex((u) => u.id === user.id);
     if (index >= 0) {
-      users[index] = user;
+      users[index] = { ...user, updated_at: new Date().toISOString() };
     } else {
       users.push(user);
     }
     setItem(STORAGE_KEYS.USERS, users);
+  }
+
+  public suspendUser(userId: string, adminId: string, adminName: string, reason: string): boolean {
+    const users = this.getUsers();
+    const user = users.find((u) => u.id === userId);
+    if (!user) return false;
+
+    const oldStatus = user.status;
+    user.status = 'SUSPENDED';
+    user.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.USERS, users);
+
+    // If user is a seller, also suspend seller profile and listings
+    if (user.role === 'SELLER') {
+      this.suspendSeller(userId, adminId, adminName, reason);
+    }
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'USER_SUSPENDED',
+      target_type: 'USER',
+      target_id: userId,
+      target_name: user.name,
+      old_status: oldStatus,
+      new_status: 'SUSPENDED',
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+
+    return true;
+  }
+
+  public unsuspendUser(userId: string, adminId: string, adminName: string): boolean {
+    const users = this.getUsers();
+    const user = users.find((u) => u.id === userId);
+    if (!user) return false;
+
+    const oldStatus = user.status;
+    user.status = 'ACTIVE';
+    user.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.USERS, users);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'USER_UNSUSPENDED',
+      target_type: 'USER',
+      target_id: userId,
+      target_name: user.name,
+      old_status: oldStatus,
+      new_status: 'ACTIVE',
+      timestamp: new Date().toISOString(),
+    });
+
+    return true;
+  }
+
+  public banUser(userId: string, adminId: string, adminName: string, reason: string): boolean {
+    const users = this.getUsers();
+    const user = users.find((u) => u.id === userId);
+    if (!user) return false;
+
+    user.status = 'BANNED';
+    user.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.USERS, users);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'USER_BANNED',
+      target_type: 'USER',
+      target_id: userId,
+      target_name: user.name,
+      new_status: 'BANNED',
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+
+    return true;
   }
 
   // ================= BUYERS =================
@@ -163,7 +258,7 @@ class DatabaseService {
     const buyers = this.getBuyers();
     const index = buyers.findIndex((b) => b.user_id === buyer.user_id);
     if (index >= 0) {
-      buyers[index] = buyer;
+      buyers[index] = { ...buyer, updated_at: new Date().toISOString() };
     } else {
       buyers.push(buyer);
     }
@@ -175,69 +270,319 @@ class DatabaseService {
     return getItem<SellerProfile[]>(STORAGE_KEYS.SELLERS, []);
   }
 
-  public getSellerByUserId(userId: string): SellerProfile | undefined {
-    return this.getSellers().find((s) => s.user_id === userId);
+  public getApprovedSellers(): SellerProfile[] {
+    return this.getSellers().filter((s) => s.status === 'APPROVED' && !s.is_deleted);
   }
 
-  public getApprovedSellers(): SellerProfile[] {
-    return this.getSellers().filter((s) => s.status === 'APPROVED');
+  public getSellerByUserId(userId: string): SellerProfile | undefined {
+    return this.getSellers().find((s) => s.user_id === userId);
   }
 
   public saveSeller(seller: SellerProfile): void {
     const sellers = this.getSellers();
     const index = sellers.findIndex((s) => s.user_id === seller.user_id);
     if (index >= 0) {
-      sellers[index] = seller;
+      sellers[index] = { ...seller, updated_at: new Date().toISOString() };
     } else {
       sellers.push(seller);
     }
     setItem(STORAGE_KEYS.SELLERS, sellers);
   }
 
-  public updateSellerStatus(
+  public findPotentialDuplicateSellers(seller: Partial<SellerProfile>): SellerProfile[] {
+    const all = this.getSellers().filter((s) => s.user_id !== seller.user_id);
+    return all.filter((s) => {
+      const matchPhone = seller.phone && s.phone === seller.phone;
+      const matchEmail = seller.email && s.email.toLowerCase() === seller.email.toLowerCase();
+      const matchName =
+        seller.business_name &&
+        s.business_name.toLowerCase().trim() === seller.business_name.toLowerCase().trim();
+      const matchAddress =
+        seller.locality &&
+        s.locality.toLowerCase().trim() === seller.locality.toLowerCase().trim() &&
+        seller.taluk === s.taluk;
+      return matchPhone || matchEmail || matchName || matchAddress;
+    });
+  }
+
+  public approveSeller(
     userId: string,
-    status: SellerStatus,
     adminId: string,
     adminName: string,
     notes?: string
-  ): SellerProfile | null {
+  ): boolean {
     const sellers = this.getSellers();
-    const index = sellers.findIndex((s) => s.user_id === userId);
-    if (index === -1) return null;
+    const seller = sellers.find((s) => s.user_id === userId);
+    if (!seller) return false;
 
-    const current = sellers[index];
-    const oldStatus = current.status;
+    const oldStatus = seller.status;
     const now = new Date().toISOString();
 
-    current.status = status;
-    current.verification_notes = notes;
-    current.reviewed_by = adminId;
-    current.reviewed_at = now;
-    current.updated_at = now;
+    seller.status = 'APPROVED';
+    seller.verification_notes = notes || 'Farm/shop verification passed.';
+    seller.reviewed_by = adminId;
+    seller.reviewed_at = now;
+    seller.rejection_reason = undefined;
+    seller.suspension_reason = undefined;
+    seller.updated_at = now;
 
-    sellers[index] = current;
     setItem(STORAGE_KEYS.SELLERS, sellers);
 
-    // Write audit log
-    let auditAction: AuditLog['action'] = 'SELLER_APPROVED';
-    if (status === 'REJECTED') auditAction = 'SELLER_REJECTED';
-    if (status === 'SUSPENDED') auditAction = 'SELLER_SUSPENDED';
+    // Update user status
+    const user = this.getUserById(userId);
+    if (user) {
+      user.status = 'ACTIVE';
+      this.saveUser(user);
+    }
+
+    // Add Audit Log
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'SELLER_APPROVED',
+      target_type: 'SELLER',
+      target_id: userId,
+      target_name: seller.business_name,
+      old_status: oldStatus,
+      new_status: 'APPROVED',
+      reason: notes,
+      timestamp: now,
+    });
+
+    // Send Notification
+    this.createNotification({
+      recipient_user_id: userId,
+      type: 'SELLER_APPROVED',
+      title: 'Seller Application Approved',
+      message: `Congratulations! Your seller profile for "${seller.business_name}" is verified and active. You can now publish approved marketplace listings.`,
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: '/seller/dashboard',
+    });
+
+    return true;
+  }
+
+  public rejectSeller(
+    userId: string,
+    adminId: string,
+    adminName: string,
+    reason: string
+  ): boolean {
+    const sellers = this.getSellers();
+    const seller = sellers.find((s) => s.user_id === userId);
+    if (!seller) return false;
+
+    const oldStatus = seller.status;
+    const now = new Date().toISOString();
+
+    seller.status = 'REJECTED';
+    seller.rejection_reason = reason;
+    seller.reviewed_by = adminId;
+    seller.reviewed_at = now;
+    seller.updated_at = now;
+
+    setItem(STORAGE_KEYS.SELLERS, sellers);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       admin_id: adminId,
       admin_name: adminName,
-      action: auditAction,
+      action: 'SELLER_REJECTED',
       target_type: 'SELLER',
       target_id: userId,
-      target_name: current.business_name,
+      target_name: seller.business_name,
       old_status: oldStatus,
-      new_status: status,
+      new_status: 'REJECTED',
+      reason,
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: userId,
+      type: 'SELLER_REJECTED',
+      title: 'Seller Application Update',
+      message: `Your seller application for "${seller.business_name}" was not approved. Reason: ${reason}. You may update your details and resubmit.`,
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: '/seller/profile',
+    });
+
+    return true;
+  }
+
+  public requestSellerInfo(
+    userId: string,
+    adminId: string,
+    adminName: string,
+    notes: string
+  ): boolean {
+    const sellers = this.getSellers();
+    const seller = sellers.find((s) => s.user_id === userId);
+    if (!seller) return false;
+
+    const oldStatus = seller.status;
+    const now = new Date().toISOString();
+
+    seller.status = 'UNDER_REVIEW';
+    seller.info_request_note = notes;
+    seller.reviewed_by = adminId;
+    seller.reviewed_at = now;
+    seller.updated_at = now;
+
+    setItem(STORAGE_KEYS.SELLERS, sellers);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'SELLER_INFO_REQUESTED',
+      target_type: 'SELLER',
+      target_id: userId,
+      target_name: seller.business_name,
+      old_status: oldStatus,
+      new_status: 'UNDER_REVIEW',
       reason: notes,
       timestamp: now,
     });
 
-    return current;
+    this.createNotification({
+      recipient_user_id: userId,
+      type: 'SELLER_INFO_REQUESTED',
+      title: 'Additional Verification Info Required',
+      message: `Admin has requested additional information for "${seller.business_name}": ${notes}`,
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: '/seller/profile',
+    });
+
+    return true;
+  }
+
+  public suspendSeller(
+    userId: string,
+    adminId: string,
+    adminName: string,
+    reason: string,
+    suspensionType: 'PERMANENT' | 'TEMPORARY' = 'PERMANENT',
+    endDate?: string
+  ): boolean {
+    const sellers = this.getSellers();
+    const seller = sellers.find((s) => s.user_id === userId);
+    if (!seller) return false;
+
+    const oldStatus = seller.status;
+    const now = new Date().toISOString();
+
+    seller.status = 'SUSPENDED';
+    seller.suspension_reason = reason;
+    seller.suspension_type = suspensionType;
+    seller.suspension_start = now;
+    seller.suspension_end = endDate;
+    seller.reviewed_by = adminId;
+    seller.reviewed_at = now;
+    seller.updated_at = now;
+
+    setItem(STORAGE_KEYS.SELLERS, sellers);
+
+    // Hide all active listings from public marketplace
+    const listings = this.getListings();
+    listings.forEach((l) => {
+      if (l.seller_id === userId && l.status === 'APPROVED') {
+        l.previous_status = 'APPROVED';
+        l.status = 'SUSPENDED';
+        l.suspension_reason = `Seller suspended: ${reason}`;
+        l.updated_at = now;
+      }
+    });
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'SELLER_SUSPENDED',
+      target_type: 'SELLER',
+      target_id: userId,
+      target_name: seller.business_name,
+      old_status: oldStatus,
+      new_status: 'SUSPENDED',
+      reason: `${reason} (${suspensionType}${endDate ? ` until ${endDate}` : ''})`,
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: userId,
+      type: 'SELLER_SUSPENDED',
+      title: 'Seller Account Suspended',
+      message: `Your seller account has been suspended. Reason: ${reason}. All public listings are currently hidden.`,
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: '/seller/dashboard',
+    });
+
+    return true;
+  }
+
+  public unsuspendSeller(
+    userId: string,
+    adminId: string,
+    adminName: string,
+    reason?: string
+  ): boolean {
+    const sellers = this.getSellers();
+    const seller = sellers.find((s) => s.user_id === userId);
+    if (!seller) return false;
+
+    const oldStatus = seller.status;
+    const now = new Date().toISOString();
+
+    seller.status = 'APPROVED';
+    seller.suspension_reason = undefined;
+    seller.suspension_type = undefined;
+    seller.suspension_start = undefined;
+    seller.suspension_end = undefined;
+    seller.updated_at = now;
+
+    setItem(STORAGE_KEYS.SELLERS, sellers);
+
+    // Restore previously approved listings
+    const listings = this.getListings();
+    listings.forEach((l) => {
+      if (l.seller_id === userId && l.status === 'SUSPENDED' && l.previous_status === 'APPROVED') {
+        l.status = 'APPROVED';
+        l.suspension_reason = undefined;
+        l.updated_at = now;
+      }
+    });
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'SELLER_UNSUSPENDED',
+      target_type: 'SELLER',
+      target_id: userId,
+      target_name: seller.business_name,
+      old_status: oldStatus,
+      new_status: 'APPROVED',
+      reason: reason || 'Suspension lifted by admin.',
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: userId,
+      type: 'SELLER_APPROVED',
+      title: 'Seller Account Re-activated',
+      message: 'Your seller account suspension has been lifted. Your approved listings are now active.',
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: '/seller/dashboard',
+    });
+
+    return true;
   }
 
   // ================= CATEGORIES =================
@@ -313,6 +658,23 @@ class DatabaseService {
     setItem(STORAGE_KEYS.SPECIES, all);
   }
 
+  public updateSpeciesRestriction(
+    speciesId: string,
+    level: SpeciesRestrictionLevel,
+    notes?: string
+  ): boolean {
+    const all = this.getSpecies();
+    const sp = all.find((s) => s.id === speciesId);
+    if (!sp) return false;
+
+    sp.restriction_level = level;
+    sp.is_restricted = level !== 'NORMAL';
+    if (notes !== undefined) sp.restriction_notes = notes;
+
+    setItem(STORAGE_KEYS.SPECIES, all);
+    return true;
+  }
+
   public toggleSpeciesActive(id: string): boolean {
     const all = this.getSpecies();
     const sp = all.find((s) => s.id === id);
@@ -327,6 +689,7 @@ class DatabaseService {
     const sp = all.find((s) => s.id === id);
     if (!sp) return false;
     sp.is_restricted = !sp.is_restricted;
+    sp.restriction_level = sp.is_restricted ? 'RESTRICTED' : 'NORMAL';
     setItem(STORAGE_KEYS.SPECIES, all);
     return true;
   }
@@ -360,16 +723,20 @@ class DatabaseService {
   }
 
   // Public Marketplace Visibility Rule:
-  // seller.status == APPROVED && listing.status == APPROVED && stock_quantity > 0
+  // seller.status == APPROVED && listing.status == APPROVED && stock_quantity > 0 && !listing.is_deleted && !listing.is_suspended
   public getApprovedPublicListings(): Listing[] {
     const approvedSellers = new Set(this.getApprovedSellers().map((s) => s.user_id));
     return this.getListings().filter(
-      (l) => l.status === 'APPROVED' && approvedSellers.has(l.seller_id) && l.stock_quantity > 0
+      (l) =>
+        l.status === 'APPROVED' &&
+        approvedSellers.has(l.seller_id) &&
+        l.stock_quantity > 0 &&
+        !l.is_deleted
     );
   }
 
   public getListingsBySeller(sellerId: string): Listing[] {
-    return this.getListings().filter((l) => l.seller_id === sellerId);
+    return this.getListings().filter((l) => l.seller_id === sellerId && !l.is_deleted);
   }
 
   public saveListing(listing: Listing): void {
@@ -383,61 +750,356 @@ class DatabaseService {
     setItem(STORAGE_KEYS.LISTINGS, listings);
   }
 
-  public deleteListing(id: string): boolean {
+  // Major vs Minor Edit Protection
+  public saveListingWithChangeCheck(
+    listingId: string,
+    updates: Partial<Listing>
+  ): { listing: Listing; statusChanged: boolean; message: string } {
     const listings = this.getListings();
-    const filtered = listings.filter((l) => l.id !== id);
-    if (filtered.length !== listings.length) {
-      setItem(STORAGE_KEYS.LISTINGS, filtered);
-      return true;
+    const index = listings.findIndex((l) => l.id === listingId);
+    if (index === -1) {
+      throw new Error('Listing not found');
     }
-    return false;
+
+    const current = listings[index];
+    const now = new Date().toISOString();
+
+    // Check if major fields changed
+    const majorFieldsChanged =
+      (updates.title && updates.title !== current.title) ||
+      (updates.selling_price !== undefined && updates.selling_price !== current.selling_price) ||
+      (updates.species_id && updates.species_id !== current.species_id) ||
+      (updates.category_id && updates.category_id !== current.category_id) ||
+      (updates.description && updates.description !== current.description) ||
+      (updates.images && JSON.stringify(updates.images) !== JSON.stringify(current.images));
+
+    let statusChanged = false;
+    let message = 'Listing updated successfully.';
+
+    const updatedListing: Listing = {
+      ...current,
+      ...updates,
+      updated_at: now,
+      last_edited_at: now,
+    };
+
+    if (current.status === 'APPROVED' && majorFieldsChanged) {
+      updatedListing.previous_status = 'APPROVED';
+      updatedListing.status = 'PENDING_REVIEW';
+      statusChanged = true;
+      message =
+        'Major details were modified. The listing has been submitted for quick admin moderation review.';
+
+      // Add to moderation history
+      const history = updatedListing.moderation_history || [];
+      history.unshift({
+        date: now,
+        action: 'EDITED_FOR_REVIEW',
+        note: 'Major listing attributes edited by seller. Awaiting moderation.',
+      });
+      updatedListing.moderation_history = history;
+
+      // Notify admin
+      this.createNotification({
+        recipient_user_id: 'ADMIN',
+        type: 'SYSTEM_ALERT',
+        title: 'Listing Re-Submitted for Review',
+        message: `Seller modified details for listing "${current.title}". Review required.`,
+        related_entity_type: 'LISTING',
+        related_entity_id: listingId,
+        action_url: `/admin/listings/review/${listingId}`,
+      });
+    }
+
+    listings[index] = updatedListing;
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    return { listing: updatedListing, statusChanged, message };
   }
 
-  public updateListingStatus(
+  public deleteListing(id: string): boolean {
+    const listings = this.getListings();
+    const item = listings.find((l) => l.id === id);
+    if (!item) return false;
+
+    item.is_deleted = true;
+    item.deleted_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+    return true;
+  }
+
+  public approveListing(
     id: string,
-    status: ListingStatus,
     adminId: string,
     adminName: string,
     notes?: string
-  ): Listing | null {
+  ): boolean {
     const listings = this.getListings();
-    const index = listings.findIndex((l) => l.id === id);
-    if (index === -1) return null;
+    const current = listings.find((l) => l.id === id);
+    if (!current) return false;
 
-    const current = listings[index];
     const oldStatus = current.status;
     const now = new Date().toISOString();
 
-    current.status = status;
+    current.status = 'APPROVED';
     current.admin_notes = notes;
+    current.rejection_reason = undefined;
+    current.change_request_notes = undefined;
     current.reviewed_by = adminId;
     current.reviewed_at = now;
     current.updated_at = now;
 
-    listings[index] = current;
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    const history = current.moderation_history || [];
+    history.unshift({
+      date: now,
+      action: 'APPROVED',
+      note: notes || 'Listing approved for public marketplace.',
+      admin_id: adminId,
+      admin_name: adminName,
+    });
+    current.moderation_history = history;
 
-    // Record audit log
-    let auditAction: AuditLog['action'] = 'LISTING_APPROVED';
-    if (status === 'REJECTED') auditAction = 'LISTING_REJECTED';
-    if (status === 'REQUEST_CHANGES') auditAction = 'LISTING_CHANGES_REQUESTED';
-    if (status === 'SUSPENDED') auditAction = 'LISTING_SUSPENDED';
+    setItem(STORAGE_KEYS.LISTINGS, listings);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       admin_id: adminId,
       admin_name: adminName,
-      action: auditAction,
+      action: 'LISTING_APPROVED',
       target_type: 'LISTING',
       target_id: id,
       target_name: current.title,
       old_status: oldStatus,
-      new_status: status,
+      new_status: 'APPROVED',
       reason: notes,
       timestamp: now,
     });
 
-    return current;
+    this.createNotification({
+      recipient_user_id: current.seller_id,
+      type: 'LISTING_APPROVED',
+      title: 'Listing Approved',
+      message: `Your listing "${current.title}" has been approved and is now live on the marketplace.`,
+      related_entity_type: 'LISTING',
+      related_entity_id: id,
+      action_url: `/product/${id}`,
+    });
+
+    return true;
+  }
+
+  public rejectListing(
+    id: string,
+    adminId: string,
+    adminName: string,
+    reason: string
+  ): boolean {
+    const listings = this.getListings();
+    const current = listings.find((l) => l.id === id);
+    if (!current) return false;
+
+    const oldStatus = current.status;
+    const now = new Date().toISOString();
+
+    current.status = 'REJECTED';
+    current.rejection_reason = reason;
+    current.admin_notes = reason;
+    current.reviewed_by = adminId;
+    current.reviewed_at = now;
+    current.updated_at = now;
+
+    const history = current.moderation_history || [];
+    history.unshift({
+      date: now,
+      action: 'REJECTED',
+      note: reason,
+      admin_id: adminId,
+      admin_name: adminName,
+    });
+    current.moderation_history = history;
+
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'LISTING_REJECTED',
+      target_type: 'LISTING',
+      target_id: id,
+      target_name: current.title,
+      old_status: oldStatus,
+      new_status: 'REJECTED',
+      reason,
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: current.seller_id,
+      type: 'LISTING_REJECTED',
+      title: 'Listing Not Approved',
+      message: `Your listing "${current.title}" was not approved. Reason: ${reason}`,
+      related_entity_type: 'LISTING',
+      related_entity_id: id,
+      action_url: '/seller/listings',
+    });
+
+    return true;
+  }
+
+  public requestListingChanges(
+    id: string,
+    adminId: string,
+    adminName: string,
+    notes: string
+  ): boolean {
+    const listings = this.getListings();
+    const current = listings.find((l) => l.id === id);
+    if (!current) return false;
+
+    const oldStatus = current.status;
+    const now = new Date().toISOString();
+
+    current.status = 'REQUEST_CHANGES';
+    current.change_request_notes = notes;
+    current.admin_notes = notes;
+    current.reviewed_by = adminId;
+    current.reviewed_at = now;
+    current.updated_at = now;
+
+    const history = current.moderation_history || [];
+    history.unshift({
+      date: now,
+      action: 'REQUEST_CHANGES',
+      note: notes,
+      admin_id: adminId,
+      admin_name: adminName,
+    });
+    current.moderation_history = history;
+
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'LISTING_CHANGES_REQUESTED',
+      target_type: 'LISTING',
+      target_id: id,
+      target_name: current.title,
+      old_status: oldStatus,
+      new_status: 'REQUEST_CHANGES',
+      reason: notes,
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: current.seller_id,
+      type: 'LISTING_CHANGES_REQUESTED',
+      title: 'Listing Changes Requested',
+      message: `Action needed on "${current.title}": ${notes}`,
+      related_entity_type: 'LISTING',
+      related_entity_id: id,
+      action_url: `/seller/listings/new?edit=${id}`,
+    });
+
+    return true;
+  }
+
+  public suspendListing(
+    id: string,
+    adminId: string,
+    adminName: string,
+    reason: string
+  ): boolean {
+    const listings = this.getListings();
+    const current = listings.find((l) => l.id === id);
+    if (!current) return false;
+
+    const oldStatus = current.status;
+    const now = new Date().toISOString();
+
+    current.previous_status = current.status;
+    current.status = 'SUSPENDED';
+    current.suspension_reason = reason;
+    current.admin_notes = reason;
+    current.reviewed_by = adminId;
+    current.reviewed_at = now;
+    current.updated_at = now;
+
+    const history = current.moderation_history || [];
+    history.unshift({
+      date: now,
+      action: 'SUSPENDED',
+      note: reason,
+      admin_id: adminId,
+      admin_name: adminName,
+    });
+    current.moderation_history = history;
+
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'LISTING_SUSPENDED',
+      target_type: 'LISTING',
+      target_id: id,
+      target_name: current.title,
+      old_status: oldStatus,
+      new_status: 'SUSPENDED',
+      reason,
+      timestamp: now,
+    });
+
+    this.createNotification({
+      recipient_user_id: current.seller_id,
+      type: 'LISTING_SUSPENDED',
+      title: 'Listing Suspended',
+      message: `Your listing "${current.title}" has been suspended from the marketplace. Reason: ${reason}`,
+      related_entity_type: 'LISTING',
+      related_entity_id: id,
+      action_url: '/seller/listings',
+    });
+
+    return true;
+  }
+
+  public resubmitListing(id: string, updates: Partial<Listing>): boolean {
+    const listings = this.getListings();
+    const current = listings.find((l) => l.id === id);
+    if (!current) return false;
+
+    const now = new Date().toISOString();
+    Object.assign(current, updates, {
+      status: 'PENDING_REVIEW',
+      change_request_notes: undefined,
+      rejection_reason: undefined,
+      updated_at: now,
+    });
+
+    const history = current.moderation_history || [];
+    history.unshift({
+      date: now,
+      action: 'RESUBMITTED',
+      note: 'Seller corrected details and resubmitted for admin review.',
+    });
+    current.moderation_history = history;
+
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    this.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'SYSTEM_ALERT',
+      title: 'Listing Resubmitted',
+      message: `Listing "${current.title}" has been resubmitted after changes.`,
+      related_entity_type: 'LISTING',
+      related_entity_id: id,
+      action_url: `/admin/listings/review/${id}`,
+    });
+
+    return true;
   }
 
   public updateListingStock(id: string, stock: number): Listing | null {
@@ -486,6 +1148,222 @@ class DatabaseService {
     if (!item) return;
     item.views_count = (item.views_count || 0) + 1;
     setItem(STORAGE_KEYS.LISTINGS, listings);
+  }
+
+  // ================= REPORTS =================
+  public getReports(): Report[] {
+    return getItem<Report[]>(STORAGE_KEYS.REPORTS, []).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  public getReportById(id: string): Report | undefined {
+    return this.getReports().find((r) => r.id === id);
+  }
+
+  public getReportsByTargetId(targetId: string): Report[] {
+    return this.getReports().filter((r) => r.target_id === targetId);
+  }
+
+  public createReport(reportData: Partial<Report>): Report {
+    const reports = this.getReports();
+    const now = new Date().toISOString();
+
+    // Check duplicate report within last 5 minutes from same reporter
+    if (reportData.reporter_id && reportData.target_id) {
+      const recent = reports.find(
+        (r) =>
+          r.reporter_id === reportData.reporter_id &&
+          r.target_id === reportData.target_id &&
+          new Date(now).getTime() - new Date(r.created_at).getTime() < 300000
+      );
+      if (recent) return recent;
+    }
+
+    const newReport: Report = {
+      id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      target_type: reportData.target_type || 'LISTING',
+      target_id: reportData.target_id || '',
+      target_name: reportData.target_name || 'Marketplace Item',
+      seller_id: reportData.seller_id,
+      seller_name: reportData.seller_name,
+      reporter_id: reportData.reporter_id,
+      reporter_name: reportData.reporter_name,
+      reporter_contact: reportData.reporter_contact,
+      reason: reportData.reason || 'OTHER',
+      description: reportData.description || '',
+      evidence_images: reportData.evidence_images || [],
+      status: 'OPEN',
+      priority:
+        reportData.reason === 'PROHIBITED_ITEM' || reportData.reason === 'SUSPICIOUS_SELLER'
+          ? 'HIGH'
+          : 'LOW',
+      created_at: now,
+      updated_at: now,
+    };
+
+    reports.unshift(newReport);
+    setItem(STORAGE_KEYS.REPORTS, reports);
+
+    // Notify Admin
+    this.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'REPORT_RECEIVED',
+      title: 'New Marketplace Report',
+      message: `Buyer reported ${newReport.target_name} (${newReport.reason})`,
+      related_entity_type: 'REPORT',
+      related_entity_id: newReport.id,
+      action_url: `/admin/reports?id=${newReport.id}`,
+    });
+
+    return newReport;
+  }
+
+  public updateReport(id: string, updates: Partial<Report>): Report | undefined {
+    const reports = this.getReports();
+    const index = reports.findIndex((r) => r.id === id);
+    if (index === -1) return undefined;
+
+    const current = reports[index];
+    const updated = {
+      ...current,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+
+    reports[index] = updated;
+    setItem(STORAGE_KEYS.REPORTS, reports);
+    return updated;
+  }
+
+  public resolveReport(
+    id: string,
+    adminId: string,
+    adminName: string,
+    actionTaken: string,
+    internalNotes?: string,
+    sellerMessage?: string
+  ): boolean {
+    const reports = this.getReports();
+    const report = reports.find((r) => r.id === id);
+    if (!report) return false;
+
+    const now = new Date().toISOString();
+    report.status = 'RESOLVED';
+    report.action_taken = actionTaken;
+    report.admin_internal_notes = internalNotes;
+    report.seller_facing_message = sellerMessage;
+    report.resolved_by = adminId;
+    report.resolved_at = now;
+    report.updated_at = now;
+
+    setItem(STORAGE_KEYS.REPORTS, reports);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'REPORT_RESOLVED',
+      target_type: 'REPORT',
+      target_id: id,
+      target_name: report.target_name,
+      reason: actionTaken,
+      timestamp: now,
+    });
+
+    if (report.reporter_id) {
+      this.createNotification({
+        recipient_user_id: report.reporter_id,
+        type: 'REPORT_RESOLVED',
+        title: 'Report Investigated',
+        message: `Thank you for your report regarding "${report.target_name}". Our team has reviewed and resolved the matter.`,
+        related_entity_type: 'REPORT',
+        related_entity_id: id,
+      });
+    }
+
+    return true;
+  }
+
+  public dismissReport(
+    id: string,
+    adminId: string,
+    adminName: string,
+    reason?: string
+  ): boolean {
+    const reports = this.getReports();
+    const report = reports.find((r) => r.id === id);
+    if (!report) return false;
+
+    const now = new Date().toISOString();
+    report.status = 'DISMISSED';
+    report.admin_internal_notes = reason;
+    report.resolved_by = adminId;
+    report.resolved_at = now;
+    report.updated_at = now;
+
+    setItem(STORAGE_KEYS.REPORTS, reports);
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'REPORT_DISMISSED',
+      target_type: 'REPORT',
+      target_id: id,
+      target_name: report.target_name,
+      reason: reason || 'Dismissed after review.',
+      timestamp: now,
+    });
+
+    return true;
+  }
+
+  // ================= NOTIFICATIONS =================
+  public getNotifications(userId?: string): NotificationItem[] {
+    const all = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    if (!userId) return all;
+    return all.filter((n) => n.recipient_user_id === userId || n.recipient_user_id === 'ALL');
+  }
+
+  public createNotification(notifData: Partial<NotificationItem>): NotificationItem {
+    const notifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    const newNotif: NotificationItem = {
+      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      recipient_user_id: notifData.recipient_user_id || 'ADMIN',
+      type: notifData.type || 'SYSTEM_ALERT',
+      title: notifData.title || 'Marketplace Alert',
+      message: notifData.message || '',
+      related_entity_type: notifData.related_entity_type,
+      related_entity_id: notifData.related_entity_id,
+      read: false,
+      action_url: notifData.action_url,
+      created_at: new Date().toISOString(),
+    };
+
+    notifs.unshift(newNotif);
+    if (notifs.length > 500) notifs.splice(500);
+    setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
+    return newNotif;
+  }
+
+  public markNotificationAsRead(id: string): boolean {
+    const notifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    const item = notifs.find((n) => n.id === id);
+    if (!item) return false;
+    item.read = true;
+    setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
+    return true;
+  }
+
+  public markAllNotificationsAsRead(userId: string): void {
+    const notifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    notifs.forEach((n) => {
+      if (n.recipient_user_id === userId || (userId === 'usr_admin_001' && n.recipient_user_id === 'ADMIN')) {
+        n.read = true;
+      }
+    });
+    setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
   }
 
   // ================= WISHLIST =================
@@ -633,6 +1511,7 @@ class DatabaseService {
     const species = this.getSpecies();
     const varieties = this.getVarieties();
     const listings = this.getListings();
+    const reports = this.getReports();
     const events = this.getAnalyticsEvents();
 
     return {
@@ -640,6 +1519,7 @@ class DatabaseService {
       totalBuyers: users.filter((u) => u.role === 'BUYER').length,
       totalSellers: sellers.length,
       pendingSellers: sellers.filter((s) => s.status === 'PENDING').length,
+      underReviewSellers: sellers.filter((s) => s.status === 'UNDER_REVIEW').length,
       approvedSellers: sellers.filter((s) => s.status === 'APPROVED').length,
       rejectedSellers: sellers.filter((s) => s.status === 'REJECTED').length,
       suspendedSellers: sellers.filter((s) => s.status === 'SUSPENDED').length,
@@ -647,12 +1527,19 @@ class DatabaseService {
       activeLocations: locations.filter((l) => l.active).length,
       totalCategories: categories.length,
       totalSpecies: species.length,
+      restrictedSpecies: species.filter((s) => s.restriction_level === 'REQUIRES_DOCUMENTATION' || s.restriction_level === 'NOT_ALLOWED' || s.is_restricted).length,
       totalVarieties: varieties.length,
       totalListings: listings.length,
       approvedListings: listings.filter((l) => l.status === 'APPROVED').length,
       pendingListings: listings.filter((l) => l.status === 'PENDING_REVIEW').length,
+      changesRequestedListings: listings.filter((l) => l.status === 'REQUEST_CHANGES').length,
       rejectedListings: listings.filter((l) => l.status === 'REJECTED').length,
+      suspendedListings: listings.filter((l) => l.status === 'SUSPENDED').length,
       outOfStockListings: listings.filter((l) => l.status === 'OUT_OF_STOCK' || l.stock_quantity === 0).length,
+      totalReports: reports.length,
+      openReports: reports.filter((r) => r.status === 'OPEN').length,
+      investigatingReports: reports.filter((r) => r.status === 'INVESTIGATING').length,
+      resolvedReports: reports.filter((r) => r.status === 'RESOLVED').length,
       totalLoggedEvents: events.length,
     };
   }
@@ -671,6 +1558,8 @@ class DatabaseService {
     localStorage.removeItem(STORAGE_KEYS.WISHLIST);
     localStorage.removeItem(STORAGE_KEYS.CART);
     localStorage.removeItem(STORAGE_KEYS.ANALYTICS_EVENTS);
+    localStorage.removeItem(STORAGE_KEYS.REPORTS);
+    localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
     this.initialized = false;
     this.initDatabase();
   }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -73,16 +74,17 @@ export const AdminSellersPage: React.FC = () => {
     }
 
     setIsProcessing(true);
-    const updated = dbService.updateSellerStatus(
-      selectedSeller.user_id,
-      newStatus,
-      user.id,
-      user.name,
-      actionReason.trim() || undefined
-    );
+    let success = false;
+    if (newStatus === 'APPROVED') {
+      success = dbService.approveSeller(selectedSeller.user_id, user.id, user.name, actionReason.trim() || undefined);
+    } else if (newStatus === 'REJECTED') {
+      success = dbService.rejectSeller(selectedSeller.user_id, user.id, user.name, actionReason.trim());
+    } else if (newStatus === 'SUSPENDED') {
+      success = dbService.suspendSeller(selectedSeller.user_id, user.id, user.name, actionReason.trim());
+    }
     setIsProcessing(false);
 
-    if (updated) {
+    if (success) {
       showToast({
         type: newStatus === 'APPROVED' ? 'success' : 'info',
         title: `Seller ${newStatus}`,
@@ -223,14 +225,13 @@ export const AdminSellersPage: React.FC = () => {
                       </td>
 
                       <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenActionModal(seller, 'VIEW')}
-                          className="p-1.5 rounded-lg bg-ocean-800 hover:bg-ocean-750 text-slate-300 hover:text-white transition-colors"
-                          title="View Full Application"
+                        <Link
+                          to={`/admin/sellers/${seller.user_id}`}
+                          className="px-2.5 py-1 rounded-lg bg-aqua-500/20 hover:bg-aqua-500/30 text-cyanGlow border border-aqua-500/40 text-xs font-semibold inline-flex items-center gap-1"
                         >
-                          <Eye className="w-4 h-4" />
-                        </button>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Review KYC</span>
+                        </Link>
 
                         {seller.status === 'PENDING' && (
                           <>

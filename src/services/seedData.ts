@@ -4,6 +4,8 @@ import { LocationItem } from '../types/location';
 import { Category, Species, Variety } from '../types/catalog';
 import { Listing } from '../types/listing';
 import { AuditLog } from '../types/audit';
+import { Report } from '../types/report';
+import { NotificationItem } from '../types/notification';
 
 export const SEED_ADMIN_USER: User = {
   id: 'usr_admin_001',
@@ -1542,5 +1544,87 @@ export const SEED_AUDIT_LOGS: AuditLog[] = [
     new_status: 'APPROVED',
     reason: 'Verified breeding strain in Kadri.',
     timestamp: '2025-01-15T09:30:00.000Z',
+  },
+];
+
+export const SEED_REPORTS: Report[] = [
+  {
+    id: 'rep_001',
+    reporter_id: 'usr_buyer_001',
+    reporter_name: 'Mangalore Hobbyist Buyer',
+    reporter_contact: '9880000003',
+    target_type: 'LISTING',
+    target_id: 'lst_001',
+    target_name: 'Blue Moscow Guppy Show Pair (High Grade Lineage)',
+    seller_id: 'usr_seller_001',
+    seller_name: 'Kudla Ornamental & Guppy Farm',
+    reason: 'INCORRECT_INFO',
+    description: 'Listing says Show Pair but when contacted seller mentioned only single male was available. Please verify stock status.',
+    status: 'OPEN',
+    priority: 'LOW',
+    admin_internal_notes: 'Checking with Kadri farm owner regarding current batch availability.',
+    created_at: '2025-01-26T14:30:00.000Z',
+    updated_at: '2025-01-26T14:30:00.000Z',
+  },
+  {
+    id: 'rep_002',
+    reporter_id: 'usr_buyer_001',
+    reporter_name: 'Mangalore Hobbyist Buyer',
+    reporter_contact: '9880000003',
+    target_type: 'LISTING',
+    target_id: 'lst_010',
+    target_name: 'Neon Tetra Schooling Pack (10 Pcs Acclimatized)',
+    seller_id: 'usr_seller_001',
+    seller_name: 'Kudla Ornamental & Guppy Farm',
+    reason: 'UNAVAILABLE_PRODUCT',
+    description: 'Physical shop was waiting for new shipment on weekend.',
+    status: 'RESOLVED',
+    priority: 'LOW',
+    admin_internal_notes: 'Verified stock resupplied on Monday. Seller notified.',
+    seller_facing_message: 'Stock has been refreshed and verified.',
+    action_taken: 'Seller confirmed stock resupply. Report marked resolved.',
+    resolved_by: 'usr_admin_001',
+    resolved_at: '2025-01-27T10:00:00.000Z',
+    created_at: '2025-01-25T16:00:00.000Z',
+    updated_at: '2025-01-27T10:00:00.000Z',
+  },
+];
+
+export const SEED_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'notif_001',
+    recipient_user_id: 'usr_seller_001',
+    type: 'LISTING_APPROVED',
+    title: 'Listing Approved',
+    message: 'Your listing "Blue Moscow Guppy Show Pair" has been approved and is now live across DK & Udupi.',
+    related_entity_type: 'LISTING',
+    related_entity_id: 'lst_001',
+    read: false,
+    action_url: '/seller/listings',
+    created_at: '2025-01-15T09:30:00.000Z',
+  },
+  {
+    id: 'notif_002',
+    recipient_user_id: 'usr_seller_002',
+    type: 'SELLER_APPROVED',
+    title: 'Seller Verification Complete',
+    message: 'Congratulations! Your seller profile for "Udupi Marine & Fresh Aqua World" has been verified and approved.',
+    related_entity_type: 'SELLER',
+    related_entity_id: 'usr_seller_002',
+    read: true,
+    action_url: '/seller/dashboard',
+    created_at: '2025-01-11T14:00:00.000Z',
+  },
+  {
+    id: 'notif_003',
+    recipient_user_id: 'ADMIN',
+    type: 'REPORT_RECEIVED',
+    title: 'New Listing Report',
+    message: 'A buyer has submitted a report for "Blue Moscow Guppy Show Pair" regarding stock accuracy.',
+    related_entity_type: 'REPORT',
+    related_entity_id: 'rep_001',
+    read: false,
+    action_url: '/admin/reports',
+    created_at: '2025-01-26T14:30:00.000Z',
   },
 ];

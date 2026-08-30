@@ -71,15 +71,18 @@ export const ListingFormPage: React.FC = () => {
   const [model, setModel] = useState<string>('');
   const [condition, setCondition] = useState<'NEW' | 'USED'>('NEW');
   const [warranty] = useState<string>('6 Months');
-  const [difficulty] = useState<string>('EASY');
+  const [difficulty] = useState<'EASY' | 'MODERATE' | 'ADVANCED' | undefined>('EASY');
   const [serviceType, setServiceType] = useState<string>('Tank Cleaning');
   const [serviceRadius, setServiceRadius] = useState<number>(25);
+
+  const [existingListing, setExistingListing] = useState<Listing | null>(null);
 
   // Load existing listing if editing
   useEffect(() => {
     if (id) {
       const existing = dbService.getListingById(id);
       if (existing) {
+        setExistingListing(existing);
         setCategoryId(existing.category_id);
         if (existing.species_id) setSpeciesId(existing.species_id);
         if (existing.variety_id) setVarietyId(existing.variety_id);
@@ -186,23 +189,38 @@ export const ListingFormPage: React.FC = () => {
       return;
     }
 
+    if (isEditing && id) {
+      const result = dbService.saveListingWithChangeCheck(id, {
+        ...previewListing,
+        status: submitForReview ? 'PENDING_REVIEW' : previewListing.status,
+      });
+
+      showToast({
+        type: 'success',
+        title: result.statusChanged ? 'Submitted for Review' : 'Listing Updated',
+        message: result.message,
+      });
+
+      navigate('/seller/listings');
+      return;
+    }
+
     const listingToSave: Listing = {
       ...previewListing,
-      id: id || `lst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: `lst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       seller_id: user?.id || 'usr_seller_001',
       status: submitForReview ? 'PENDING_REVIEW' : 'DRAFT',
-      created_at: id ? previewListing.created_at : new Date().toISOString(),
+      created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
     dbService.saveListing(listingToSave);
 
-    // Audit log
     dbService.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       admin_id: user?.id || 'usr_seller',
       admin_name: user?.name || 'Seller',
-      action: isEditing ? 'LISTING_UPDATED' : 'LISTING_CREATED',
+      action: 'LISTING_CREATED',
       target_type: 'LISTING',
       target_id: listingToSave.id,
       target_name: listingToSave.title,
@@ -245,6 +263,33 @@ export const ListingFormPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Admin Changes Requested / Rejection Banner */}
+        {existingListing?.change_request_notes && (
+          <div className="p-4 rounded-2xl bg-amber-950/60 border border-amber-500/50 space-y-1 animate-in fade-in">
+            <span className="font-bold text-amber-300 text-xs flex items-center gap-1.5">
+              <Info className="w-4 h-4 text-amber-400" />
+              <span>Admin Changes Requested:</span>
+            </span>
+            <p className="text-xs text-slate-200">{existingListing.change_request_notes}</p>
+            <p className="text-[11px] text-amber-300/80 pt-1">
+              Please update the requested details below and submit. The listing will be re-evaluated by the moderation team.
+            </p>
+          </div>
+        )}
+
+        {existingListing?.rejection_reason && (
+          <div className="p-4 rounded-2xl bg-red-950/60 border border-red-500/50 space-y-1 animate-in fade-in">
+            <span className="font-bold text-red-300 text-xs flex items-center gap-1.5">
+              <Info className="w-4 h-4 text-red-400" />
+              <span>Previous Rejection Reason:</span>
+            </span>
+            <p className="text-xs text-slate-200">{existingListing.rejection_reason}</p>
+            <p className="text-[11px] text-red-300/80 pt-1">
+              Correct the stated issues before submitting for re-moderation.
+            </p>
+          </div>
+        )}
 
         {/* Step Indicator */}
         <div className="grid grid-cols-6 gap-2">
@@ -598,7 +643,7 @@ export const ListingFormPage: React.FC = () => {
                 >
                   {Object.entries(UNIT_TYPE_LABELS).map(([k, label]) => (
                     <option key={k} value={k} className="bg-ocean-900">
-                      {label}
+                      {String(label)}
                     </option>
                   ))}
                 </select>

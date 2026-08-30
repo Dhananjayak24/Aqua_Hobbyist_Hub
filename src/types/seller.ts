@@ -17,6 +17,8 @@ export type SellerStatus =
   | 'REJECTED'
   | 'SUSPENDED';
 
+export type SuspensionType = 'PERMANENT' | 'TEMPORARY';
+
 export interface SellerProfile {
   user_id: string;
   business_name: string;
@@ -48,6 +50,18 @@ export interface SellerProfile {
   verification_notes?: string;
   reviewed_by?: string; // admin user id
   reviewed_at?: string;
+  
+  // Phase 3 Moderation Extensions
+  rejection_reason?: string;
+  suspension_reason?: string;
+  suspension_type?: SuspensionType;
+  suspension_start?: string;
+  suspension_end?: string;
+  info_request_note?: string;
+  is_deleted?: boolean;
+  deleted_at?: string;
+  deleted_by?: string;
+
   created_at: string;
   updated_at: string;
 }
@@ -58,9 +72,9 @@ export const SELLER_TYPE_LABELS: Record<SellerType, string> = {
   AQUARIUM_SHOP: 'Aquarium Shop',
   SERVICE_PROVIDER: 'Aquarium Service Provider',
   AQUARIUM_DESIGNER: 'Aquarium Designer / Aquascaper',
-  PLANT_SELLER: 'Aquatic Plant Seller',
-  EQUIPMENT_SELLER: 'Aquarium Equipment Seller',
-  FOOD_SELLER: 'Fish Food & Supplements Seller',
-  HOBBY_BREEDER: 'Hobby Breeder',
+  PLANT_SELLER: 'Aquatic Plants Specialist',
+  EQUIPMENT_SELLER: 'Equipment & Tank Gear Seller',
+  FOOD_SELLER: 'Fish Nutrition & Feeds Seller',
+  HOBBY_BREEDER: 'Home Hobbyist / Breeder',
   OTHER: 'Other Aquatic Specialist',
 };

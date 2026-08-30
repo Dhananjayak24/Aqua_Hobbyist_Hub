@@ -14,6 +14,9 @@ import {
   LogOut,
   ExternalLink,
   Package,
+  AlertTriangle,
+  Flame,
+  ShieldAlert,
 } from 'lucide-react';
 
 export const AdminNav: React.FC = () => {
@@ -22,9 +25,12 @@ export const AdminNav: React.FC = () => {
   const navigate = useNavigate();
 
   const navItems = [
-    { label: 'Overview', path: '/admin', icon: <LayoutDashboard className="w-4 h-4" /> },
-    { label: 'Listing Moderation', path: '/admin/listings', icon: <Package className="w-4 h-4" /> },
+    { label: 'Overview', path: '/admin/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { label: 'Moderation Queue', path: '/admin/moderation', icon: <Flame className="w-4 h-4 text-cyanGlow" /> },
     { label: 'Seller Verifications', path: '/admin/sellers', icon: <Store className="w-4 h-4" /> },
+    { label: 'Listing Moderation', path: '/admin/listings', icon: <Package className="w-4 h-4" /> },
+    { label: 'Buyer Reports', path: '/admin/reports', icon: <AlertTriangle className="w-4 h-4 text-amber-400" /> },
+    { label: 'Restricted Species', path: '/admin/restricted-species', icon: <ShieldAlert className="w-4 h-4 text-rose-400" /> },
     { label: 'User Directory', path: '/admin/users', icon: <Users className="w-4 h-4" /> },
     { label: 'Categories', path: '/admin/categories', icon: <Layers className="w-4 h-4" /> },
     { label: 'Species & Varieties', path: '/admin/species', icon: <Fish className="w-4 h-4" /> },
@@ -53,7 +59,7 @@ export const AdminNav: React.FC = () => {
             </div>
           </div>
           <div>
-            <h1 className="text-sm font-bold text-white font-heading">Admin Portal</h1>
+            <h1 className="text-sm font-bold text-white font-heading">Admin Operations</h1>
             <p className="text-[10px] text-cyanGlow font-mono">Aqua Hobbyists Hub</p>
           </div>
         </div>
@@ -69,12 +75,11 @@ export const AdminNav: React.FC = () => {
       </div>
 
       {/* Nav List */}
-      <nav className="p-3 space-y-1 flex-1">
+      <nav className="p-3 space-y-1 flex-1 overflow-y-auto no-scrollbar">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
-            end={item.path === '/admin'}
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-all ${
                 isActive
@@ -98,13 +103,14 @@ export const AdminNav: React.FC = () => {
           <span>View Public Marketplace</span>
           <ExternalLink className="w-3.5 h-3.5" />
         </Link>
+
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-950/40 transition-colors"
         >
-          <LogOut className="w-4 h-4" />
-          <span>Sign Out</span>
+          <span>Log Out</span>
+          <LogOut className="w-3.5 h-3.5" />
         </button>
       </div>
     </aside>
