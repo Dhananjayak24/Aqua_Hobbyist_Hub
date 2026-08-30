@@ -60,6 +60,8 @@ import { AdminPurchaseRequestsPage } from './pages/admin/AdminPurchaseRequestsPa
 import { AdminDemandRequestsPage } from './pages/admin/AdminDemandRequestsPage';
 import { AdminAvailabilityRequestsPage } from './pages/admin/AdminAvailabilityRequestsPage';
 import { AdminRequestReportsPage } from './pages/admin/AdminRequestReportsPage';
+import { AdminAnalyticsHealthPage } from './pages/admin/AdminAnalyticsHealthPage';
+import { AdminAnalyticsEventsPage } from './pages/admin/AdminAnalyticsEventsPage';
 
 // Legal Pages
 import {
@@ -202,6 +204,22 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/analytics/health"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminAnalyticsHealthPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/analytics/events"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminAnalyticsEventsPage />
               </ProtectedRoute>
             }
           />

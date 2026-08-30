@@ -4,6 +4,7 @@ import { BuyerProfile } from '../types/buyer';
 import { SellerProfile, SellerType } from '../types/seller';
 import { authService } from '../services/authService';
 import { dbService } from '../services/dbService';
+import { analyticsService } from '../services/analyticsService';
 
 interface AuthContextType {
   user: User | null;
@@ -72,11 +73,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setBuyerProfile(null);
       setSellerProfile(null);
+      analyticsService.setAuthenticatedUser(undefined);
       return;
     }
 
     setUser(currentUser);
 
+    let sId: string | undefined = undefined;
     if (currentUser.role === 'BUYER') {
       const bProfile = dbService.getBuyerByUserId(currentUser.id) || null;
       setBuyerProfile(bProfile);
@@ -87,9 +90,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (currentUser.role === 'SELLER') {
       const sProfile = dbService.getSellerByUserId(currentUser.id) || null;
       setSellerProfile(sProfile);
+      sId = sProfile?.user_id;
     } else {
       setSellerProfile(null);
     }
+
+    analyticsService.setAuthenticatedUser({
+      id: currentUser.id,
+      role: currentUser.role,
+      sellerId: sId,
+    });
   }, []);
 
   const refreshProfiles = useCallback(() => {

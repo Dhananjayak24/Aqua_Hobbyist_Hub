@@ -66,10 +66,14 @@ export const ProductDetailPage: React.FC = () => {
         sellerId: listing.seller_id,
         categoryId: listing.category_id,
         speciesId: listing.species_id,
+        varietyId: listing.variety_id,
         price: listing.selling_price,
+        taluk: seller?.taluk,
+        locality: seller?.locality,
+        inStock: listing.stock_quantity > 0,
       });
     }
-  }, [listing]);
+  }, [listing, seller]);
 
   if (!listing) {
     return (
@@ -126,21 +130,22 @@ export const ProductDetailPage: React.FC = () => {
     if (isOutOfStock) return;
     addToCart(listing.id, quantity);
 
-    analyticsService.track('BUY_NOW', {
-      productId: listing.id,
-      sellerId: listing.seller_id,
-      categoryId: listing.category_id,
-      price: listing.selling_price,
-      metadata: { quantity },
-    });
-
     analyticsService.trackBuyNowClick({
       productId: listing.id,
       sellerId: listing.seller_id,
       categoryId: listing.category_id,
       speciesId: listing.species_id,
+      varietyId: listing.variety_id,
       price: listing.selling_price,
       quantity,
+      taluk: seller?.taluk,
+    });
+
+    analyticsService.trackPurchaseRequestStarted({
+      productId: listing.id,
+      sellerId: listing.seller_id,
+      categoryId: listing.category_id,
+      price: listing.selling_price,
     });
 
     setIsPurchaseModalOpen(true);
@@ -150,6 +155,10 @@ export const ProductDetailPage: React.FC = () => {
     analyticsService.trackWhatsAppClick({
       productId: listing.id,
       sellerId: listing.seller_id,
+      categoryId: listing.category_id,
+      speciesId: listing.species_id,
+      price: listing.selling_price,
+      taluk: seller?.taluk,
       source: 'PRODUCT_DETAIL',
     });
 
@@ -164,6 +173,7 @@ export const ProductDetailPage: React.FC = () => {
     analyticsService.trackSellerPhoneClick({
       productId: listing.id,
       sellerId: listing.seller_id,
+      source: 'PRODUCT_DETAIL',
     });
 
     const phone = seller?.phone || '9845112233';

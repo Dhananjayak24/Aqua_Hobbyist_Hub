@@ -238,11 +238,12 @@ class SearchService {
 
     // 4. Analytics Logging (Rule 9 & Rule 82: track search and zero_results flag)
     const isZeroResults = enrichedResults.length === 0;
-    if (normalizedQuery || filters.categoryId || filters.taluk) {
+    if (normalizedQuery || filters.categoryId || filters.taluk || filters.speciesId) {
       analyticsService.trackSearch(normalizedQuery || filters.categoryId || 'marketplace_browse', {
-        results_count: enrichedResults.length,
+        result_count: enrichedResults.length,
         zero_results: isZeroResults,
         category_id: filters.categoryId,
+        species_id: filters.speciesId,
         taluk: filters.taluk,
         sort: sortBy,
         radius_km: filters.radiusKm,

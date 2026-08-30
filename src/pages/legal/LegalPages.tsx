@@ -51,20 +51,32 @@ const LegalLayout: React.FC<LegalLayoutProps> = ({ title, subtitle, badge = 'Leg
 
 export const PrivacyPolicyPage: React.FC = () => (
   <LegalLayout
-    title="Privacy Policy"
-    subtitle="How Aqua Hobbyists Hub safeguards user information and location data across Dakshina Kannada & Udupi"
+    title="Privacy Policy & Data Governance"
+    subtitle="How Aqua Hobbyists Kudla protects your identity, location, and privacy across Dakshina Kannada & Udupi"
   >
-    <h3 className="text-base font-bold text-white">1. Information We Collect</h3>
+    <h3 className="text-base font-bold text-white">1. Account Information</h3>
     <p>
-      Aqua Hobbyists Hub collects basic registration information including Full Name, Mobile Number (verified via SMS OTP), and optional email. For local relevance, users may specify their taluk or locality in Dakshina Kannada or Udupi.
+      Aqua Hobbyists Kudla collects basic registration information including Full Name, Mobile Number (verified via SMS OTP), and optional email for account safety. This information is strictly protected and never shared or sold to third parties.
     </p>
-    <h3 className="text-base font-bold text-white">2. Exact Coordinate Protection</h3>
+
+    <h3 className="text-base font-bold text-white">2. Coarse Location Privacy</h3>
     <p>
-      We value buyer privacy. Exact GPS coordinates collected during location matching are strictly protected on the backend and are never publicly exposed or displayed to sellers.
+      To connect you with nearby breeders and shops across coastal Karnataka, we store coarse geographic references (such as your Taluk, Town, or Locality). Precise GPS coordinates are never made public or displayed to sellers.
     </p>
-    <h3 className="text-base font-bold text-white">3. Anonymous Behavioral Tracking</h3>
+
+    <h3 className="text-base font-bold text-white">3. First-Party Telemetry & No Third-Party Trackers</h3>
     <p>
-      We use anonymous session identifiers to understand regional species demand and popular search trends without associating behavioral event logs with your personal identity or contact details.
+      Our marketplace operates entirely on internal, first-party analytics. We do NOT use third-party tracking pixels or behavioral data brokers. Behavioral event logs (such as searches, category browsing, and restock requests) are tagged with anonymous session IDs and never contain passwords, OTPs, phone numbers, or private personal information.
+    </p>
+
+    <h3 className="text-base font-bold text-white">4. Data Minimization & Security</h3>
+    <p>
+      We practice strict data minimization. Direct communication between buyers and breeders via WhatsApp or phone occurs securely and directly between parties; conversation contents are never intercepted, recorded, or stored on our servers.
+    </p>
+
+    <h3 className="text-base font-bold text-white">5. Data Retention & Erasure</h3>
+    <p>
+      Users can request account deletion at any time. Upon deletion, all personally identifying registration records are permanently erased, while non-identifying aggregate demand patterns are preserved for regional marketplace health.
     </p>
   </LegalLayout>
 );

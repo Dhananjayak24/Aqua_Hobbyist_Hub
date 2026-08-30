@@ -7,7 +7,7 @@ import { Listing } from '../types/listing';
 import { WishlistItem } from '../types/wishlist';
 import { CartItem } from '../types/cart';
 import { AuditLog } from '../types/audit';
-import { AnalyticsEvent } from '../types/analytics';
+import { AnalyticsEvent, AnalyticsHealthReport, AnalyticsFilterParams } from '../types/analytics';
 import { Report } from '../types/report';
 import { NotificationItem } from '../types/notification';
 import { PurchaseRequest, PurchaseRequestStatus } from '../types/purchaseRequest';
@@ -29,6 +29,7 @@ import {
   SEED_AVAILABILITY_REQUESTS,
   SEED_DEMAND_REQUESTS,
   SEED_REQUEST_REPORTS,
+  SEED_ANALYTICS_EVENTS,
 } from './seedData';
 
 const STORAGE_KEYS = {
@@ -44,6 +45,7 @@ const STORAGE_KEYS = {
   CART: 'ahh_cart',
   AUDIT_LOGS: 'ahh_audit_logs',
   ANALYTICS_EVENTS: 'ahh_analytics_events',
+  ANALYTICS_WRITE_ERRORS: 'ahh_analytics_write_errors',
   REPORTS: 'ahh_reports',
   NOTIFICATIONS: 'ahh_notifications',
   PURCHASE_REQUESTS: 'ahh_purchase_requests',
@@ -151,10 +153,13 @@ class DatabaseService {
       setItem(STORAGE_KEYS.CART, []);
     }
     if (!localStorage.getItem(STORAGE_KEYS.ANALYTICS_EVENTS)) {
-      setItem(STORAGE_KEYS.ANALYTICS_EVENTS, []);
+      setItem(STORAGE_KEYS.ANALYTICS_EVENTS, SEED_ANALYTICS_EVENTS);
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.ANALYTICS_WRITE_ERRORS)) {
+      setItem(STORAGE_KEYS.ANALYTICS_WRITE_ERRORS, []);
     }
 
-    localStorage.setItem(DB_VERSION_KEY, '7.0.0');
+    localStorage.setItem(DB_VERSION_KEY, '8.0.0');
     this.initialized = true;
   }
 
@@ -1512,18 +1517,275 @@ class DatabaseService {
     setItem(STORAGE_KEYS.AUDIT_LOGS, logs);
   }
 
-  // ================= ANALYTICS EVENTS =================
-  public getAnalyticsEvents(): AnalyticsEvent[] {
+  // ================= ANALYTICS EVENTS & DATA HEALTH =================
+  public getAnalyticsEvents(
+    filters?: AnalyticsFilterParams,
+    page?: number,
+    pageSize?: number
+  ): { events: AnalyticsEvent[]; total: number } {
+    let events = getItem<AnalyticsEvent[]>(STORAGE_KEYS.ANALYTICS_EVENTS, []);
+
+    if (filters) {
+      if (filters.event_name && filters.event_name !== 'ALL') {
+        events = events.filter(
+          (e) => e.event_name === filters.event_name || e.event_type === filters.event_name
+        );
+      }
+      if (filters.actor_type && filters.actor_type !== 'ALL') {
+        events = events.filter((e) => e.actor_type === filters.actor_type);
+      }
+      if (filters.district && filters.district !== 'ALL') {
+        events = events.filter(
+          (e) => e.district?.toLowerCase() === filters.district?.toLowerCase()
+        );
+      }
+      if (filters.taluk && filters.taluk !== 'ALL') {
+        events = events.filter(
+          (e) => e.taluk?.toLowerCase() === filters.taluk?.toLowerCase()
+        );
+      }
+      if (filters.category_id && filters.category_id !== 'ALL') {
+        events = events.filter((e) => e.category_id === filters.category_id);
+      }
+      if (filters.species_id && filters.species_id !== 'ALL') {
+        events = events.filter((e) => e.species_id === filters.species_id);
+      }
+      if (filters.is_test !== undefined) {
+        events = events.filter((e) => Boolean(e.is_test) === filters.is_test);
+      }
+      if (filters.date_from) {
+        const fromTs = new Date(filters.date_from).getTime();
+        events = events.filter((e) => new Date(e.timestamp).getTime() >= fromTs);
+      }
+      if (filters.date_to) {
+        const toTs = new Date(filters.date_to).getTime() + 86400000;
+        events = events.filter((e) => new Date(e.timestamp).getTime() <= toTs);
+      }
+      if (filters.search_query) {
+        const q = filters.search_query.toLowerCase();
+        events = events.filter(
+          (e) =>
+            e.event_id.toLowerCase().includes(q) ||
+            e.event_name?.toLowerCase().includes(q) ||
+            e.event_type?.toLowerCase().includes(q) ||
+            e.search_query?.toLowerCase().includes(q) ||
+            e.listing_id?.toLowerCase().includes(q) ||
+            e.seller_id?.toLowerCase().includes(q) ||
+            e.session_id.toLowerCase().includes(q) ||
+            e.taluk?.toLowerCase().includes(q)
+        );
+      }
+    }
+
+    // Sort newest first
+    events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    const total = events.length;
+    if (page && pageSize) {
+      const startIndex = (page - 1) * pageSize;
+      events = events.slice(startIndex, startIndex + pageSize);
+    }
+
+    return { events, total };
+  }
+
+  public getAllAnalyticsEventsRaw(): AnalyticsEvent[] {
     return getItem<AnalyticsEvent[]>(STORAGE_KEYS.ANALYTICS_EVENTS, []);
   }
 
   public logAnalyticsEvent(event: AnalyticsEvent): void {
-    const events = this.getAnalyticsEvents();
+    const events = this.getAllAnalyticsEventsRaw();
     events.push(event);
-    if (events.length > 2000) {
-      events.splice(0, events.length - 2000);
+    if (events.length > 5000) {
+      events.splice(0, events.length - 5000);
     }
     setItem(STORAGE_KEYS.ANALYTICS_EVENTS, events);
+  }
+
+  public recordAnalyticsWriteError(errorMessage: string): void {
+    const errors = getItem<{ timestamp: string; message: string }[]>(
+      STORAGE_KEYS.ANALYTICS_WRITE_ERRORS,
+      []
+    );
+    errors.push({ timestamp: new Date().toISOString(), message: errorMessage });
+    if (errors.length > 200) {
+      errors.splice(0, errors.length - 200);
+    }
+    setItem(STORAGE_KEYS.ANALYTICS_WRITE_ERRORS, errors);
+  }
+
+  public getAnalyticsWriteErrors(): { timestamp: string; message: string }[] {
+    return getItem<{ timestamp: string; message: string }[]>(
+      STORAGE_KEYS.ANALYTICS_WRITE_ERRORS,
+      []
+    );
+  }
+
+  public getAnalyticsHealthReport(): AnalyticsHealthReport {
+    const events = this.getAllAnalyticsEventsRaw();
+    const writeErrors = this.getAnalyticsWriteErrors();
+
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayTs = startOfToday.getTime();
+    const weekAgoTs = now - 7 * 24 * 60 * 60 * 1000;
+
+    let eventsToday = 0;
+    let eventsThisWeek = 0;
+    let missingRequired = 0;
+    let sellerSelfActivity = 0;
+    let adminActivity = 0;
+    let testEvents = 0;
+    let duplicateWarnings = 0;
+    let zeroResultSearches = 0;
+
+    const eventTypesCount: Record<string, number> = {};
+    const actorBreakdown = { buyer: 0, seller: 0, admin: 0, anonymous: 0 };
+
+    for (const e of events) {
+      const eTime = new Date(e.timestamp).getTime();
+      if (eTime >= todayTs) eventsToday++;
+      if (eTime >= weekAgoTs) eventsThisWeek++;
+
+      // Type counter
+      const typeKey = e.event_name || e.event_type || 'UNKNOWN';
+      eventTypesCount[typeKey] = (eventTypesCount[typeKey] || 0) + 1;
+
+      // Actor breakdown
+      const actor = (e.actor_type || 'ANONYMOUS').toLowerCase() as keyof typeof actorBreakdown;
+      if (actorBreakdown[actor] !== undefined) {
+        actorBreakdown[actor]++;
+      } else {
+        actorBreakdown.anonymous++;
+      }
+
+      // Quality flags
+      if (!e.event_id || !e.timestamp || !e.session_id || !(e.anonymous_user_id || e.anonymous_id)) {
+        missingRequired++;
+      }
+      if (e.self_activity) sellerSelfActivity++;
+      if (e.actor_type === 'ADMIN' || e.is_admin) adminActivity++;
+      if (e.is_test) testEvents++;
+      if (e.is_duplicate) duplicateWarnings++;
+      if (e.zero_results || e.event_name === 'ZERO_RESULT_SEARCH') zeroResultSearches++;
+    }
+
+    // Identify anomalies
+    const anomalies: AnalyticsHealthReport['anomalies'] = [];
+    if (events.length === 0) {
+      anomalies.push({
+        id: 'no_events',
+        level: 'INFO',
+        title: 'Zero Data State',
+        description: 'No analytics events have been logged yet.',
+      });
+    }
+    if (writeErrors.length > 0) {
+      anomalies.push({
+        id: 'write_errors',
+        level: 'ALERT',
+        title: 'Event Ingestion Failures',
+        description: `${writeErrors.length} failed event writes recorded in error log.`,
+      });
+    }
+    if (missingRequired > 0) {
+      anomalies.push({
+        id: 'missing_fields',
+        level: 'WARNING',
+        title: 'Events with Missing Required Headers',
+        description: `${missingRequired} events found missing event_id, timestamp, or session_id.`,
+      });
+    }
+    if ((eventTypesCount['SEARCH'] || 0) > 0 && (eventTypesCount['PRODUCT_VIEW'] || 0) === 0 && events.length > 10) {
+      anomalies.push({
+        id: 'zero_product_views',
+        level: 'WARNING',
+        title: 'Potential Discovery Funnel Drop',
+        description: 'Searches exist but 0 product view events recorded.',
+      });
+    }
+
+    const latestEvent = events.length > 0
+      ? events.reduce((latest, e) => new Date(e.timestamp).getTime() > new Date(latest.timestamp).getTime() ? e : latest, events[0])
+      : undefined;
+
+    return {
+      total_events: events.length,
+      events_today: eventsToday,
+      events_this_week: eventsThisWeek,
+      successful_writes: events.length,
+      failed_writes: writeErrors.length,
+      last_event_timestamp: latestEvent?.timestamp,
+      event_types_count: eventTypesCount,
+      actor_breakdown: actorBreakdown,
+      quality_flags: {
+        missing_required_fields: missingRequired,
+        seller_self_activity: sellerSelfActivity,
+        admin_activity: adminActivity,
+        test_events: testEvents,
+        duplicate_warnings: duplicateWarnings,
+        zero_result_searches: zeroResultSearches,
+      },
+      anomalies,
+    };
+  }
+
+  public exportAnalyticsEventsCSV(filters?: AnalyticsFilterParams): string {
+    const { events } = this.getAnalyticsEvents(filters);
+    const headers = [
+      'Event ID',
+      'Event Name',
+      'Version',
+      'Timestamp (UTC)',
+      'Actor Type',
+      'Is Self Activity',
+      'Is Test',
+      'Page Type',
+      'Traffic Source',
+      'Device',
+      'Taluk',
+      'District',
+      'Category ID',
+      'Species ID',
+      'Listing ID',
+      'Seller ID',
+      'Search Query',
+      'Result Count',
+      'Price',
+      'Quantity'
+    ];
+
+    const escapeCSV = (str?: any) => {
+      if (str === undefined || str === null) return '""';
+      const s = String(str).replace(/"/g, '""');
+      return `"${s}"`;
+    };
+
+    const rows = events.map((e) => [
+      escapeCSV(e.event_id),
+      escapeCSV(e.event_name || e.event_type),
+      escapeCSV(e.event_version || 1),
+      escapeCSV(e.timestamp),
+      escapeCSV(e.actor_type || 'ANONYMOUS'),
+      escapeCSV(e.self_activity ? 'YES' : 'NO'),
+      escapeCSV(e.is_test ? 'YES' : 'NO'),
+      escapeCSV(e.page_type || ''),
+      escapeCSV(e.traffic_source || ''),
+      escapeCSV(e.device_type),
+      escapeCSV(e.taluk || ''),
+      escapeCSV(e.district || ''),
+      escapeCSV(e.category_id || ''),
+      escapeCSV(e.species_id || ''),
+      escapeCSV(e.listing_id || e.product_id || ''),
+      escapeCSV(e.seller_id || ''),
+      escapeCSV(e.search_query || ''),
+      escapeCSV(e.result_count !== undefined ? e.result_count : ''),
+      escapeCSV(e.price !== undefined ? e.price : ''),
+      escapeCSV(e.quantity !== undefined ? e.quantity : '')
+    ].join(','));
+
+    return [headers.join(','), ...rows].join('\n');
   }
 
   // ================= REAL ADMIN KPI METRICS =================
@@ -1536,7 +1798,7 @@ class DatabaseService {
     const varieties = this.getVarieties();
     const listings = this.getListings();
     const reports = this.getReports();
-    const events = this.getAnalyticsEvents();
+    const events = this.getAllAnalyticsEventsRaw();
 
     return {
       totalUsers: users.length,

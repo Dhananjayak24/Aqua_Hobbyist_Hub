@@ -31,6 +31,13 @@ export const SellerRequestDetailPage: React.FC = () => {
     if (id && user && request && request.status === 'REQUESTED') {
       dbService.sellerViewPurchaseRequest(id, user.id);
       setRequest(dbService.getPurchaseRequestById(id));
+      analyticsService.trackPurchaseRequestStatusChange('VIEWED', {
+        purchaseRequestId: id,
+        productId: request.listing_id,
+        sellerId: request.seller_id,
+        price: request.price_at_request,
+        quantity: request.quantity,
+      });
     }
   }, [id, user]);
 
@@ -62,6 +69,15 @@ export const SellerRequestDetailPage: React.FC = () => {
     );
     if (updated) setRequest(updated);
 
+    analyticsService.trackPurchaseRequestStatusChange('ACCEPTED', {
+      purchaseRequestId: request.id,
+      productId: request.listing_id,
+      sellerId: request.seller_id,
+      price: request.price_at_request,
+      quantity: request.quantity,
+      note: responseNote.trim(),
+    });
+
     showToast({
       type: 'success',
       title: 'Request Accepted! 🎉',
@@ -82,6 +98,15 @@ export const SellerRequestDetailPage: React.FC = () => {
     if (updated) setRequest(updated);
     setIsRejectModalOpen(false);
 
+    analyticsService.trackPurchaseRequestStatusChange('REJECTED', {
+      purchaseRequestId: request.id,
+      productId: request.listing_id,
+      sellerId: request.seller_id,
+      price: request.price_at_request,
+      quantity: request.quantity,
+      note: rejectReason,
+    });
+
     showToast({
       type: 'info',
       title: 'Request Declined',
@@ -99,6 +124,14 @@ export const SellerRequestDetailPage: React.FC = () => {
       'Breeder reported direct transaction completed'
     );
     if (updated) setRequest(updated);
+
+    analyticsService.trackPurchaseRequestStatusChange('COMPLETED', {
+      purchaseRequestId: request.id,
+      productId: request.listing_id,
+      sellerId: request.seller_id,
+      price: request.price_at_request,
+      quantity: request.quantity,
+    });
 
     showToast({
       type: 'success',
