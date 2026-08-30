@@ -18,6 +18,12 @@ export type AuditAction =
   | 'REPORT_INVESTIGATED'
   | 'REPORT_RESOLVED'
   | 'REPORT_DISMISSED'
+  | 'REQUEST_REPORT_INVESTIGATED'
+  | 'REQUEST_REPORT_RESOLVED'
+  | 'REQUEST_REPORT_DISMISSED'
+  | 'DEMAND_REQUEST_MATCHED'
+  | 'DEMAND_REQUEST_CANCELLED'
+  | 'AVAILABILITY_ALERT_SENT'
   | 'SPECIES_ADDED'
   | 'SPECIES_MODIFIED'
   | 'SPECIES_RESTRICTED'
@@ -32,6 +38,10 @@ export type AuditTargetType =
   | 'LISTING'
   | 'USER'
   | 'REPORT'
+  | 'REQUEST_REPORT'
+  | 'PURCHASE_REQUEST'
+  | 'DEMAND_REQUEST'
+  | 'AVAILABILITY_REQUEST'
   | 'SPECIES'
   | 'LOCATION'
   | 'CATEGORY'
@@ -39,15 +49,18 @@ export type AuditTargetType =
 
 export interface AuditLog {
   id: string;
-  admin_id: string;
-  admin_name: string;
   action: AuditAction;
   target_type: AuditTargetType;
   target_id: string;
   target_name?: string;
+  admin_id: string;
+  admin_name: string;
+  notes?: string;
+  reason?: string;
   old_status?: string;
   new_status?: string;
-  reason?: string;
-  metadata?: Record<string, unknown>;
-  timestamp: string; // ISO 8601
+  before_state?: Record<string, any>;
+  after_state?: Record<string, any>;
+  created_at?: string;
+  timestamp?: string;
 }

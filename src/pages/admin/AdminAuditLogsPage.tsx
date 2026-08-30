@@ -112,7 +112,7 @@ export const AdminAuditLogsPage: React.FC = () => {
                     </td>
 
                     <td className="p-4 text-slate-400 whitespace-nowrap">
-                      {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                      {new Date(log.created_at || log.timestamp || '').toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                     </td>
                   </tr>
                 ))}

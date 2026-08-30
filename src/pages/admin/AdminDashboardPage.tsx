@@ -311,7 +311,7 @@ export const AdminDashboardPage: React.FC = () => {
                 className="p-3.5 rounded-2xl bg-ocean-900/60 border border-ocean-800 text-xs space-y-1.5"
               >
                 <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                  <span>{new Date(log.timestamp).toLocaleDateString()}</span>
+                  <span>{new Date(log.created_at || log.timestamp || '').toLocaleDateString()}</span>
                   <span className="font-bold text-cyanGlow">{log.action}</span>
                 </div>
                 <h4 className="font-bold text-white text-xs">{log.target_name || log.target_id}</h4>

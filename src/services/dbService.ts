@@ -10,6 +10,10 @@ import { AuditLog } from '../types/audit';
 import { AnalyticsEvent } from '../types/analytics';
 import { Report } from '../types/report';
 import { NotificationItem } from '../types/notification';
+import { PurchaseRequest, PurchaseRequestStatus } from '../types/purchaseRequest';
+import { AvailabilityRequest, AvailabilityRequestStatus } from '../types/availability';
+import { DemandRequest, DemandRequestStatus, AggregatedDemandItem } from '../types/demand';
+import { RequestReport, RequestReportStatus } from '../types/requestReport';
 import {
   SEED_USERS,
   SEED_SELLERS,
@@ -21,6 +25,10 @@ import {
   SEED_AUDIT_LOGS,
   SEED_REPORTS,
   SEED_NOTIFICATIONS,
+  SEED_PURCHASE_REQUESTS,
+  SEED_AVAILABILITY_REQUESTS,
+  SEED_DEMAND_REQUESTS,
+  SEED_REQUEST_REPORTS,
 } from './seedData';
 
 const STORAGE_KEYS = {
@@ -38,6 +46,10 @@ const STORAGE_KEYS = {
   ANALYTICS_EVENTS: 'ahh_analytics_events',
   REPORTS: 'ahh_reports',
   NOTIFICATIONS: 'ahh_notifications',
+  PURCHASE_REQUESTS: 'ahh_purchase_requests',
+  AVAILABILITY_REQUESTS: 'ahh_availability_requests',
+  DEMAND_REQUESTS: 'ahh_demand_requests',
+  REQUEST_REPORTS: 'ahh_request_reports',
 };
 
 // Safe LocalStorage helpers
@@ -69,13 +81,13 @@ class DatabaseService {
   public initDatabase(): void {
     if (this.initialized) return;
 
-    const DB_VERSION_KEY = 'ahh_db_version_v6';
-    const hasV6 = localStorage.getItem(DB_VERSION_KEY);
+    const DB_VERSION_KEY = 'ahh_db_version_v7';
+    const hasV7 = localStorage.getItem(DB_VERSION_KEY);
 
-    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV6) {
+    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV7) {
       setItem(STORAGE_KEYS.USERS, SEED_USERS);
     }
-    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV6) {
+    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV7) {
       setItem(STORAGE_KEYS.SELLERS, SEED_SELLERS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.BUYERS)) {
@@ -96,29 +108,41 @@ class DatabaseService {
       setItem(STORAGE_KEYS.BUYERS, initialBuyers);
     }
 
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
       setItem(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES);
     }
     if (!localStorage.getItem(STORAGE_KEYS.LOCATIONS)) {
       setItem(STORAGE_KEYS.LOCATIONS, SEED_LOCATIONS);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
       setItem(STORAGE_KEYS.SPECIES, SEED_SPECIES);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
       setItem(STORAGE_KEYS.VARIETIES, SEED_VARIETIES);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
       setItem(STORAGE_KEYS.LISTINGS, SEED_LISTINGS);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
       setItem(STORAGE_KEYS.AUDIT_LOGS, SEED_AUDIT_LOGS);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.REPORTS)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.REPORTS)) {
       setItem(STORAGE_KEYS.REPORTS, SEED_REPORTS);
     }
-    if (!hasV6 || !localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS)) {
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS)) {
       setItem(STORAGE_KEYS.NOTIFICATIONS, SEED_NOTIFICATIONS);
+    }
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.PURCHASE_REQUESTS)) {
+      setItem(STORAGE_KEYS.PURCHASE_REQUESTS, SEED_PURCHASE_REQUESTS);
+    }
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.AVAILABILITY_REQUESTS)) {
+      setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, SEED_AVAILABILITY_REQUESTS);
+    }
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.DEMAND_REQUESTS)) {
+      setItem(STORAGE_KEYS.DEMAND_REQUESTS, SEED_DEMAND_REQUESTS);
+    }
+    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.REQUEST_REPORTS)) {
+      setItem(STORAGE_KEYS.REQUEST_REPORTS, SEED_REQUEST_REPORTS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.WISHLIST)) {
       setItem(STORAGE_KEYS.WISHLIST, []);
@@ -130,7 +154,7 @@ class DatabaseService {
       setItem(STORAGE_KEYS.ANALYTICS_EVENTS, []);
     }
 
-    localStorage.setItem(DB_VERSION_KEY, '6.0.0');
+    localStorage.setItem(DB_VERSION_KEY, '7.0.0');
     this.initialized = true;
   }
 
@@ -1479,7 +1503,7 @@ class DatabaseService {
   // ================= AUDIT LOGS =================
   public getAuditLogs(): AuditLog[] {
     const logs = getItem<AuditLog[]>(STORAGE_KEYS.AUDIT_LOGS, []);
-    return logs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    return logs.sort((a, b) => new Date(b.created_at || b.timestamp || '').getTime() - new Date(a.created_at || a.timestamp || '').getTime());
   }
 
   public addAuditLog(log: AuditLog): void {
@@ -1544,6 +1568,533 @@ class DatabaseService {
     };
   }
 
+  // ================= PURCHASE REQUESTS (PHASE 4) =================
+  public getPurchaseRequests(filter?: {
+    buyerId?: string;
+    sellerId?: string;
+    listingId?: string;
+    status?: string;
+  }): PurchaseRequest[] {
+    const all = getItem<PurchaseRequest[]>(STORAGE_KEYS.PURCHASE_REQUESTS, []);
+    return all.filter((r) => {
+      if (filter?.buyerId && r.buyer_id !== filter.buyerId) return false;
+      if (filter?.sellerId && r.seller_id !== filter.sellerId) return false;
+      if (filter?.listingId && r.listing_id !== filter.listingId) return false;
+      if (filter?.status && filter.status !== 'ALL' && r.status !== filter.status) return false;
+      return true;
+    }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  public getPurchaseRequestById(id: string): PurchaseRequest | undefined {
+    const all = getItem<PurchaseRequest[]>(STORAGE_KEYS.PURCHASE_REQUESTS, []);
+    return all.find((r) => r.id === id || r.public_request_id === id);
+  }
+
+  public createPurchaseRequest(payload: {
+    listing_id: string;
+    seller_id: string;
+    seller_name: string;
+    seller_phone?: string;
+    buyer_id: string;
+    buyer_name: string;
+    buyer_phone?: string;
+    buyer_email?: string;
+    product_title: string;
+    product_image: string;
+    category_id: string;
+    species_id?: string;
+    variety_id?: string;
+    unit_type: any;
+    quantity: number;
+    price_at_request: number;
+    original_price_at_request?: number;
+    discount_at_request?: number;
+    buyer_location_id?: string;
+    buyer_district?: string;
+    buyer_taluk?: string;
+    buyer_locality?: string;
+    buyer_message?: string;
+  }): PurchaseRequest {
+    const all = getItem<PurchaseRequest[]>(STORAGE_KEYS.PURCHASE_REQUESTS, []);
+    const timestamp = new Date().toISOString();
+    const count = all.length + 1001;
+    const publicId = `AHK-${count}`;
+
+    const newRequest: PurchaseRequest = {
+      id: `pr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      public_request_id: publicId,
+      listing_id: payload.listing_id,
+      seller_id: payload.seller_id,
+      seller_name: payload.seller_name,
+      seller_phone: payload.seller_phone,
+      buyer_id: payload.buyer_id,
+      buyer_name: payload.buyer_name,
+      buyer_phone: payload.buyer_phone,
+      buyer_email: payload.buyer_email,
+      product_title: payload.product_title,
+      product_image: payload.product_image,
+      category_id: payload.category_id,
+      species_id: payload.species_id,
+      variety_id: payload.variety_id,
+      unit_type: payload.unit_type,
+      quantity: payload.quantity,
+      price_at_request: payload.price_at_request,
+      original_price_at_request: payload.original_price_at_request,
+      discount_at_request: payload.discount_at_request,
+      buyer_location_id: payload.buyer_location_id,
+      buyer_district: payload.buyer_district,
+      buyer_taluk: payload.buyer_taluk,
+      buyer_locality: payload.buyer_locality,
+      buyer_message: payload.buyer_message,
+      status: 'REQUESTED',
+      created_at: timestamp,
+      updated_at: timestamp,
+      timeline: [
+        {
+          status: 'REQUESTED',
+          date: timestamp,
+          note: `Inquiry submitted by ${payload.buyer_name} for ${payload.quantity} units`,
+          actor: 'BUYER',
+        },
+      ],
+    };
+
+    all.unshift(newRequest);
+    setItem(STORAGE_KEYS.PURCHASE_REQUESTS, all);
+
+    // Notify seller
+    this.createNotification({
+      recipient_user_id: payload.seller_id,
+      type: 'PURCHASE_REQUEST_RECEIVED',
+      title: 'New Purchase Request Received 🐟',
+      message: `Buyer ${payload.buyer_name} submitted inquiry #${publicId} for "${payload.product_title}" (${payload.quantity} units).`,
+      related_entity_type: 'PURCHASE_REQUEST',
+      related_entity_id: newRequest.id,
+      action_url: `/seller/requests/${newRequest.id}`,
+    });
+
+    return newRequest;
+  }
+
+  public updatePurchaseRequestStatus(
+    id: string,
+    status: PurchaseRequestStatus,
+    _actorId: string,
+    actorRole: 'BUYER' | 'SELLER' | 'ADMIN' | 'SYSTEM',
+    note?: string,
+    reason?: string
+  ): PurchaseRequest | null {
+    const all = getItem<PurchaseRequest[]>(STORAGE_KEYS.PURCHASE_REQUESTS, []);
+    const req = all.find((r) => r.id === id);
+    if (!req) return null;
+
+    const timestamp = new Date().toISOString();
+    req.status = status;
+    req.updated_at = timestamp;
+
+    if (status === 'SELLER_VIEWED' && !req.seller_viewed_at) {
+      req.seller_viewed_at = timestamp;
+    }
+    if (status === 'ACCEPTED' || status === 'REJECTED') {
+      req.seller_response_at = timestamp;
+      if (note) req.seller_response_note = note;
+      if (reason) req.rejection_reason = reason;
+    }
+    if (status === 'CANCELLED_BY_BUYER' || status === 'CANCELLED_BY_SELLER') {
+      req.cancelled_at = timestamp;
+      req.cancelled_by = actorRole;
+      if (reason) req.cancellation_reason = reason;
+    }
+    if (status === 'COMPLETED') {
+      req.completed_at = timestamp;
+    }
+
+    req.timeline.push({
+      status,
+      date: timestamp,
+      note: note || (reason ? `Reason: ${reason}` : undefined),
+      actor: actorRole,
+    });
+
+    setItem(STORAGE_KEYS.PURCHASE_REQUESTS, all);
+
+    // Notifications
+    if (status === 'ACCEPTED') {
+      this.createNotification({
+        recipient_user_id: req.buyer_id,
+        type: 'PURCHASE_REQUEST_ACCEPTED',
+        title: 'Breeder Accepted Your Request! 🎉',
+        message: `${req.seller_name} accepted request #${req.public_request_id} for "${req.product_title}". Contact breeder to coordinate collection.`,
+        related_entity_type: 'PURCHASE_REQUEST',
+        related_entity_id: req.id,
+        action_url: `/account/requests/${req.id}`,
+      });
+    } else if (status === 'REJECTED') {
+      this.createNotification({
+        recipient_user_id: req.buyer_id,
+        type: 'PURCHASE_REQUEST_REJECTED',
+        title: 'Purchase Request Declined',
+        message: `${req.seller_name} was unable to fulfill request #${req.public_request_id}: ${reason || 'Out of stock'}.`,
+        related_entity_type: 'PURCHASE_REQUEST',
+        related_entity_id: req.id,
+        action_url: `/account/requests/${req.id}`,
+      });
+    } else if (status === 'CANCELLED_BY_BUYER') {
+      this.createNotification({
+        recipient_user_id: req.seller_id,
+        type: 'PURCHASE_REQUEST_CANCELLED',
+        title: 'Purchase Request Cancelled',
+        message: `Buyer ${req.buyer_name} cancelled request #${req.public_request_id}.`,
+        related_entity_type: 'PURCHASE_REQUEST',
+        related_entity_id: req.id,
+        action_url: `/seller/requests/${req.id}`,
+      });
+    }
+
+    return req;
+  }
+
+  public sellerViewPurchaseRequest(id: string, sellerId: string): void {
+    const all = getItem<PurchaseRequest[]>(STORAGE_KEYS.PURCHASE_REQUESTS, []);
+    const req = all.find((r) => r.id === id && r.seller_id === sellerId);
+    if (req && req.status === 'REQUESTED') {
+      this.updatePurchaseRequestStatus(
+        id,
+        'SELLER_VIEWED',
+        sellerId,
+        'SELLER',
+        'Breeder opened and reviewed inquiry'
+      );
+    }
+  }
+
+  // ================= AVAILABILITY REQUESTS (PHASE 4) =================
+  public getAvailabilityRequests(filter?: {
+    buyerId?: string;
+    listingId?: string;
+    speciesId?: string;
+    status?: string;
+  }): AvailabilityRequest[] {
+    const all = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
+    return all.filter((r) => {
+      if (filter?.buyerId && r.buyer_id !== filter.buyerId) return false;
+      if (filter?.listingId && r.listing_id !== filter.listingId) return false;
+      if (filter?.speciesId && r.species_id !== filter.speciesId) return false;
+      if (filter?.status && filter.status !== 'ALL' && r.status !== filter.status) return false;
+      return true;
+    }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  public createAvailabilityRequest(payload: {
+    buyer_id?: string;
+    buyer_name?: string;
+    buyer_phone?: string;
+    buyer_email?: string;
+    listing_id?: string;
+    product_title?: string;
+    category_id?: string;
+    species_id?: string;
+    variety_id?: string;
+    quantity_wanted: number;
+    max_budget?: number;
+    location_id?: string;
+    district?: string;
+    taluk?: string;
+    locality?: string;
+    note?: string;
+  }): AvailabilityRequest {
+    const all = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
+    
+    // Deduplication check: same buyer + same listing within 10 minutes
+    const existing = all.find(
+      (r) =>
+        r.listing_id === payload.listing_id &&
+        r.buyer_id === payload.buyer_id &&
+        r.status === 'ACTIVE' &&
+        Date.now() - new Date(r.created_at).getTime() < 10 * 60 * 1000
+    );
+
+    if (existing) {
+      existing.quantity_wanted = payload.quantity_wanted;
+      existing.max_budget = payload.max_budget;
+      existing.updated_at = new Date().toISOString();
+      setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, all);
+      return existing;
+    }
+
+    const timestamp = new Date().toISOString();
+    const newReq: AvailabilityRequest = {
+      id: `av_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      buyer_id: payload.buyer_id,
+      buyer_name: payload.buyer_name,
+      buyer_phone: payload.buyer_phone,
+      buyer_email: payload.buyer_email,
+      listing_id: payload.listing_id,
+      product_title: payload.product_title,
+      category_id: payload.category_id,
+      species_id: payload.species_id,
+      variety_id: payload.variety_id,
+      quantity_wanted: payload.quantity_wanted,
+      max_budget: payload.max_budget,
+      location_id: payload.location_id,
+      district: payload.district,
+      taluk: payload.taluk,
+      locality: payload.locality,
+      note: payload.note,
+      status: 'ACTIVE',
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+
+    all.unshift(newReq);
+    setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, all);
+    return newReq;
+  }
+
+  public updateAvailabilityRequestStatus(
+    id: string,
+    status: AvailabilityRequestStatus
+  ): AvailabilityRequest | null {
+    const all = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
+    const req = all.find((r) => r.id === id);
+    if (!req) return null;
+
+    req.status = status;
+    req.updated_at = new Date().toISOString();
+    if (status === 'NOTIFIED') req.notified_at = new Date().toISOString();
+    if (status === 'FULFILLED') req.fulfilled_at = new Date().toISOString();
+
+    setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, all);
+    return req;
+  }
+
+  // ================= DEMAND REQUESTS ("I WANT THIS") =================
+  public getDemandRequests(filter?: {
+    buyerId?: string;
+    categoryId?: string;
+    speciesId?: string;
+    taluk?: string;
+    status?: string;
+  }): DemandRequest[] {
+    const all = getItem<DemandRequest[]>(STORAGE_KEYS.DEMAND_REQUESTS, []);
+    return all.filter((r) => {
+      if (filter?.buyerId && r.buyer_id !== filter.buyerId) return false;
+      if (filter?.categoryId && filter.categoryId !== 'ALL' && r.category_id !== filter.categoryId) return false;
+      if (filter?.speciesId && filter.speciesId !== 'ALL' && r.species_id !== filter.speciesId) return false;
+      if (filter?.taluk && filter.taluk !== 'ALL' && r.taluk !== filter.taluk) return false;
+      if (filter?.status && filter.status !== 'ALL' && r.status !== filter.status) return false;
+      return true;
+    }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  public createDemandRequest(payload: {
+    buyer_id?: string;
+    buyer_name?: string;
+    buyer_phone?: string;
+    buyer_email?: string;
+    product_name: string;
+    category_id: string;
+    species_id?: string;
+    species_name?: string;
+    variety_id?: string;
+    quantity_wanted: number;
+    min_budget?: number;
+    max_budget?: number;
+    location_id?: string;
+    district?: string;
+    taluk?: string;
+    locality?: string;
+    description?: string;
+  }): DemandRequest {
+    const all = getItem<DemandRequest[]>(STORAGE_KEYS.DEMAND_REQUESTS, []);
+    const timestamp = new Date().toISOString();
+
+    const newDemand: DemandRequest = {
+      id: `dem_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      buyer_id: payload.buyer_id,
+      buyer_name: payload.buyer_name,
+      buyer_phone: payload.buyer_phone,
+      buyer_email: payload.buyer_email,
+      product_name: payload.product_name,
+      category_id: payload.category_id,
+      species_id: payload.species_id,
+      species_name: payload.species_name,
+      variety_id: payload.variety_id,
+      quantity_wanted: payload.quantity_wanted,
+      min_budget: payload.min_budget,
+      max_budget: payload.max_budget,
+      location_id: payload.location_id,
+      district: payload.district,
+      taluk: payload.taluk,
+      locality: payload.locality,
+      description: payload.description,
+      status: 'OPEN',
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+
+    all.unshift(newDemand);
+    setItem(STORAGE_KEYS.DEMAND_REQUESTS, all);
+
+    // Operational Admin notification for unfulfilled local demand
+    this.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'SYSTEM_ALERT',
+      title: 'New Unmet Buyer Demand Registered',
+      message: `Buyer requested "${payload.product_name}" (${payload.quantity_wanted} units) in ${payload.taluk || 'DK'}.`,
+      related_entity_type: 'DEMAND_REQUEST',
+      related_entity_id: newDemand.id,
+      action_url: '/admin/demand-requests',
+    });
+
+    return newDemand;
+  }
+
+  public updateDemandRequestStatus(
+    id: string,
+    status: DemandRequestStatus
+  ): DemandRequest | null {
+    const all = getItem<DemandRequest[]>(STORAGE_KEYS.DEMAND_REQUESTS, []);
+    const req = all.find((r) => r.id === id);
+    if (!req) return null;
+
+    req.status = status;
+    req.updated_at = new Date().toISOString();
+    if (status === 'MATCHED') req.matched_at = new Date().toISOString();
+    if (status === 'FULFILLED') req.fulfilled_at = new Date().toISOString();
+
+    setItem(STORAGE_KEYS.DEMAND_REQUESTS, all);
+    return req;
+  }
+
+  // Aggregated Demand Radar for Breeders (Privacy Preserving)
+  public getAggregatedDemand(taluk?: string, categoryId?: string): AggregatedDemandItem[] {
+    const demandList = this.getDemandRequests({ taluk, categoryId, status: 'OPEN' });
+    const map = new Map<string, AggregatedDemandItem>();
+
+    for (const d of demandList) {
+      const cleanTaluk = d.taluk || 'Coastal Karnataka';
+      const cleanName = d.product_name.trim();
+      const groupKey = `${cleanName.toLowerCase()}_${cleanTaluk.toLowerCase()}`;
+
+      if (!map.has(groupKey)) {
+        map.set(groupKey, {
+          key: groupKey,
+          product_name: cleanName,
+          category_id: d.category_id,
+          species_id: d.species_id,
+          taluk: cleanTaluk,
+          interested_buyers_count: 1,
+          total_quantity_wanted: d.quantity_wanted || 1,
+          observed_min_budget: d.min_budget,
+          observed_max_budget: d.max_budget,
+          latest_request_date: d.created_at,
+        });
+      } else {
+        const item = map.get(groupKey)!;
+        item.interested_buyers_count += 1;
+        item.total_quantity_wanted += d.quantity_wanted || 1;
+        if (d.min_budget && (!item.observed_min_budget || d.min_budget < item.observed_min_budget)) {
+          item.observed_min_budget = d.min_budget;
+        }
+        if (d.max_budget && (!item.observed_max_budget || d.max_budget > item.observed_max_budget)) {
+          item.observed_max_budget = d.max_budget;
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.interested_buyers_count - a.interested_buyers_count
+    );
+  }
+
+  // ================= REQUEST REPORTS / DISPUTES (PHASE 4) =================
+  public getRequestReports(filter?: {
+    status?: string;
+    purchaseRequestId?: string;
+    sellerId?: string;
+  }): RequestReport[] {
+    const all = getItem<RequestReport[]>(STORAGE_KEYS.REQUEST_REPORTS, []);
+    return all.filter((r) => {
+      if (filter?.status && filter.status !== 'ALL' && r.status !== filter.status) return false;
+      if (filter?.purchaseRequestId && r.purchase_request_id !== filter.purchaseRequestId) return false;
+      if (filter?.sellerId && r.seller_id !== filter.sellerId) return false;
+      return true;
+    }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  public createRequestReport(payload: {
+    purchase_request_id: string;
+    public_request_id: string;
+    listing_id: string;
+    listing_title: string;
+    seller_id: string;
+    seller_name: string;
+    reporter_id: string;
+    reporter_name: string;
+    reporter_phone?: string;
+    reporter_role: 'BUYER' | 'SELLER';
+    reason: any;
+    description?: string;
+  }): RequestReport {
+    const all = getItem<RequestReport[]>(STORAGE_KEYS.REQUEST_REPORTS, []);
+    const timestamp = new Date().toISOString();
+
+    const newReport: RequestReport = {
+      id: `req_rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      purchase_request_id: payload.purchase_request_id,
+      public_request_id: payload.public_request_id,
+      listing_id: payload.listing_id,
+      listing_title: payload.listing_title,
+      seller_id: payload.seller_id,
+      seller_name: payload.seller_name,
+      reporter_id: payload.reporter_id,
+      reporter_name: payload.reporter_name,
+      reporter_phone: payload.reporter_phone,
+      reporter_role: payload.reporter_role,
+      reason: payload.reason,
+      description: payload.description,
+      status: 'OPEN',
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+
+    all.unshift(newReport);
+    setItem(STORAGE_KEYS.REQUEST_REPORTS, all);
+
+    this.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'REPORT_RECEIVED',
+      title: `Purchase Request Dispute Logged (#${payload.public_request_id})`,
+      message: `${payload.reporter_name} reported an issue with purchase request #${payload.public_request_id}.`,
+      related_entity_type: 'REPORT',
+      related_entity_id: newReport.id,
+      action_url: '/admin/request-reports',
+    });
+
+    return newReport;
+  }
+
+  public resolveRequestReport(
+    id: string,
+    status: RequestReportStatus,
+    adminId: string,
+    adminNotes?: string
+  ): RequestReport | null {
+    const all = getItem<RequestReport[]>(STORAGE_KEYS.REQUEST_REPORTS, []);
+    const rep = all.find((r) => r.id === id);
+    if (!rep) return null;
+
+    rep.status = status;
+    rep.resolved_by_admin_id = adminId;
+    rep.admin_notes = adminNotes;
+    rep.updated_at = new Date().toISOString();
+    rep.resolved_at = new Date().toISOString();
+
+    setItem(STORAGE_KEYS.REQUEST_REPORTS, all);
+    return rep;
+  }
+
   // Reset database to seed
   public resetToSeed(): void {
     localStorage.removeItem(STORAGE_KEYS.USERS);
@@ -1560,9 +2111,14 @@ class DatabaseService {
     localStorage.removeItem(STORAGE_KEYS.ANALYTICS_EVENTS);
     localStorage.removeItem(STORAGE_KEYS.REPORTS);
     localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
+    localStorage.removeItem(STORAGE_KEYS.PURCHASE_REQUESTS);
+    localStorage.removeItem(STORAGE_KEYS.AVAILABILITY_REQUESTS);
+    localStorage.removeItem(STORAGE_KEYS.DEMAND_REQUESTS);
+    localStorage.removeItem(STORAGE_KEYS.REQUEST_REPORTS);
     this.initialized = false;
     this.initDatabase();
   }
 }
 
 export const dbService = new DatabaseService();
+

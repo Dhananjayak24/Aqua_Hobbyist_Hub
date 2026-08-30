@@ -4,7 +4,7 @@ import { searchService, SortOption } from '../services/searchService';
 import { dbService } from '../services/dbService';
 import { useLocation } from '../context/LocationContext';
 import { ProductCard } from '../components/common/ProductCard';
-import { useToast } from '../context/ToastContext';
+import { DemandModal } from '../components/common/DemandModal';
 import {
   Search,
   Filter,
@@ -22,7 +22,6 @@ import {
 export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedLocation, openPicker, detectGpsLocation, isDetectingGps } = useLocation();
-  const { showToast } = useToast();
 
   const categories = dbService.getCategories();
   const speciesList = dbService.getSpecies();
@@ -38,6 +37,7 @@ export const SearchPage: React.FC = () => {
 
   // State
   const [query, setQuery] = useState(queryParam);
+  const [isDemandModalOpen, setIsDemandModalOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(categoryParam);
   const [selectedSpecies, setSelectedSpecies] = useState(speciesParam);
   const [selectedTaluk, setSelectedTaluk] = useState(talukParam);
@@ -114,19 +114,11 @@ export const SearchPage: React.FC = () => {
   ]);
 
   const handleNotifyMe = () => {
-    showToast({
-      type: 'info',
-      title: 'Notify Me — Coming in Phase 4',
-      message: 'Automated WhatsApp & SMS alert notifications for matching local stock will be available in Phase 4.',
-    });
+    setIsDemandModalOpen(true);
   };
 
   const handleIWantThis = () => {
-    showToast({
-      type: 'info',
-      title: 'Buyer Demand Request — Coming in Phase 4',
-      message: 'Submitting personalized breeder demand requests will unlock in Phase 4.',
-    });
+    setIsDemandModalOpen(true);
   };
 
   const resetFilters = () => {
@@ -605,6 +597,16 @@ export const SearchPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* DEMAND MODAL */}
+      {isDemandModalOpen && (
+        <DemandModal
+          initialKeyword={query}
+          initialCategoryId={selectedCategory !== 'ALL' ? selectedCategory : undefined}
+          initialSpeciesId={selectedSpecies !== 'ALL' ? selectedSpecies : undefined}
+          onClose={() => setIsDemandModalOpen(false)}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { dbService } from '../services/dbService';
 import { analyticsService } from '../services/analyticsService';
 import { useWishlist } from '../context/WishlistContext';
@@ -8,6 +8,8 @@ import { useToast } from '../context/ToastContext';
 import { UNIT_TYPE_LABELS } from '../types/listing';
 import { ProductCard } from '../components/common/ProductCard';
 import { ReportModal } from '../components/common/ReportModal';
+import { PurchaseRequestModal } from '../components/common/PurchaseRequestModal';
+import { AvailabilityModal } from '../components/common/AvailabilityModal';
 import {
   Heart,
   ShoppingCart,
@@ -24,11 +26,12 @@ import {
   ChevronRight,
   AlertTriangle,
   Shield,
+  Bell,
+  Phone,
 } from 'lucide-react';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { addToCart } = useCart();
   const { showToast } = useToast();
@@ -36,6 +39,8 @@ export const ProductDetailPage: React.FC = () => {
   const [quantity, setQuantity] = useState<number>(1);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
+  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState<boolean>(false);
+  const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState<boolean>(false);
 
   const listing = useMemo(() => {
     return id ? dbService.getListingById(id) : undefined;
@@ -129,27 +134,40 @@ export const ProductDetailPage: React.FC = () => {
       metadata: { quantity },
     });
 
-    showToast({
-      type: 'info',
-      title: 'Direct Purchase Inquiry',
-      message: 'Item added to your cart. Purchase inquiries and direct breeder reservations unlock in Phase 4.',
+    analyticsService.trackBuyNowClick({
+      productId: listing.id,
+      sellerId: listing.seller_id,
+      categoryId: listing.category_id,
+      speciesId: listing.species_id,
+      price: listing.selling_price,
+      quantity,
     });
 
-    navigate('/account/cart');
+    setIsPurchaseModalOpen(true);
   };
 
   const handleContactSeller = () => {
-    analyticsService.track('SELLER_CONTACT', {
+    analyticsService.trackWhatsAppClick({
       productId: listing.id,
       sellerId: listing.seller_id,
-      metadata: { action: 'whatsapp_click' },
+      source: 'PRODUCT_DETAIL',
     });
 
     const phone = seller?.phone || seller?.whatsapp || '9845112233';
     const message = encodeURIComponent(
-      `Hello! I saw your listing for "${listing.title}" (₹${listing.selling_price}) on Aqua Hobbyists Hub.`
+      `Hello! I saw your listing for "${listing.title}" (₹${listing.selling_price}) on Aqua Hobbyists Kudla. Is this specimen currently available?`
     );
     window.open(`https://wa.me/91${phone}?text=${message}`, '_blank');
+  };
+
+  const handleCallSeller = () => {
+    analyticsService.trackSellerPhoneClick({
+      productId: listing.id,
+      sellerId: listing.seller_id,
+    });
+
+    const phone = seller?.phone || '9845112233';
+    window.open(`tel:${phone}`, '_self');
   };
 
   const handleShare = () => {
@@ -370,35 +388,41 @@ export const ProductDetailPage: React.FC = () => {
               )}
 
               {/* Action Buttons */}
-              <div className="pt-3 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={isOutOfStock}
-                  className={`py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md ${
-                    isOutOfStock
-                      ? 'bg-ocean-900 text-slate-500 cursor-not-allowed border border-ocean-800'
-                      : 'bg-ocean-850 hover:bg-ocean-800 text-cyanGlow border border-cyanGlow/40 hover:border-cyanGlow shadow-glow-cyan/20'
-                  }`}
-                >
-                  <ShoppingCart className="w-4 h-4" />
-                  <span>Add to Cart</span>
-                </button>
+              {isOutOfStock ? (
+                <div className="pt-3 space-y-2">
+                  <div className="p-3 rounded-2xl bg-amber-950/40 border border-amber-500/30 text-xs text-amber-300 text-center">
+                    This item is currently out of stock. Subscribe below to be notified when local breeders restock.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsAvailabilityModalOpen(true)}
+                    className="w-full py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-ocean-950 shadow-md transition-all"
+                  >
+                    <Bell className="w-4 h-4 fill-current" />
+                    <span>Notify Me When Available</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="pt-3 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    className="py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md bg-ocean-850 hover:bg-ocean-800 text-cyanGlow border border-cyanGlow/40 hover:border-cyanGlow shadow-glow-cyan/20"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    <span>Add to Cart</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleBuyNow}
-                  disabled={isOutOfStock}
-                  className={`py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md ${
-                    isOutOfStock
-                      ? 'bg-ocean-900 text-slate-500 cursor-not-allowed border border-ocean-800'
-                      : 'bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 shadow-glow-cyan'
-                  }`}
-                >
-                  <Zap className="w-4 h-4" />
-                  <span>Buy Now</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 shadow-glow-cyan"
+                  >
+                    <Zap className="w-4 h-4" />
+                    <span>Buy Now</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Seller Profile Summary Card */}
@@ -439,14 +463,25 @@ export const ProductDetailPage: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleContactSeller}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md"
-                >
-                  <MessageCircle className="w-4 h-4 fill-current" />
-                  <span>Chat with Breeder on WhatsApp</span>
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleContactSeller}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-current" />
+                    <span>WhatsApp Breeder</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCallSeller}
+                    className="w-full py-2.5 rounded-xl bg-ocean-900 hover:bg-ocean-850 text-cyanGlow border border-cyanGlow/40 text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>Call Breeder</span>
+                  </button>
+                </div>
 
                 <div className="pt-2 border-t border-ocean-800 flex items-center justify-between text-[11px] text-slate-400">
                   <span className="flex items-center gap-1">
@@ -639,7 +674,7 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* SIMILAR LISTINGS */}
+        {/* SIMILAR CATEGORY LISTINGS */}
         {similarCategoryListings.length > 0 && (
           <div className="space-y-4 pt-4 border-t border-ocean-800">
             <h3 className="text-lg sm:text-xl font-bold text-white font-heading">
@@ -651,6 +686,34 @@ export const ProductDetailPage: React.FC = () => {
               ))}
             </div>
           </div>
+        )}
+
+        {/* MODALS */}
+        {isReportModalOpen && (
+          <ReportModal
+            targetType="LISTING"
+            targetId={listing.id}
+            targetName={listing.title}
+            sellerId={listing.seller_id}
+            sellerName={seller?.business_name}
+            onClose={() => setIsReportModalOpen(false)}
+          />
+        )}
+
+        {isPurchaseModalOpen && (
+          <PurchaseRequestModal
+            listing={listing}
+            seller={seller}
+            initialQuantity={quantity}
+            onClose={() => setIsPurchaseModalOpen(false)}
+          />
+        )}
+
+        {isAvailabilityModalOpen && (
+          <AvailabilityModal
+            listing={listing}
+            onClose={() => setIsAvailabilityModalOpen(false)}
+          />
         )}
       </div>
     </div>

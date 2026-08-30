@@ -244,27 +244,90 @@ export const SellerDashboardPage: React.FC = () => {
         {/* STATS OVERVIEW CARDS */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl glass-panel border border-ocean-700 space-y-1">
-            <span className="text-slate-400 text-xs font-semibold">Total Listings</span>
-            <div className="text-2xl font-bold font-mono text-white">{sellerListings.length}</div>
-          </div>
+          <Link
+            to="/seller/requests"
+            className="p-4 rounded-2xl glass-panel border border-aqua-500/40 hover:border-cyanGlow transition-all space-y-1 bg-aqua-950/20 group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-cyanGlow text-xs font-bold">Purchase Requests</span>
+              <span className="text-lg">🐟</span>
+            </div>
+            <div className="text-2xl font-bold font-mono text-white group-hover:text-cyanGlow">
+              {user ? dbService.getPurchaseRequests({ sellerId: user.id }).length : 0}
+            </div>
+            <span className="text-[10px] text-slate-400 block">
+              {user ? dbService.getPurchaseRequests({ sellerId: user.id, status: 'REQUESTED' }).length : 0} pending review
+            </span>
+          </Link>
+
+          <Link
+            to="/seller/demand"
+            className="p-4 rounded-2xl glass-panel border border-ocean-700 hover:border-cyanGlow transition-all space-y-1 group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-slate-300 text-xs font-semibold">Demand Radar</span>
+              <span className="text-lg">📡</span>
+            </div>
+            <div className="text-2xl font-bold font-mono text-cyanGlow">
+              {dbService.getDemandRequests({ status: 'OPEN' }).length}
+            </div>
+            <span className="text-[10px] text-slate-400 block">Unmet buyer requests</span>
+          </Link>
 
           <div className="p-4 rounded-2xl glass-panel border border-emerald-500/30 space-y-1">
             <span className="text-emerald-300 text-xs font-semibold">Active & Live</span>
             <div className="text-2xl font-bold font-mono text-emerald-400">{approvedListings.length}</div>
+            <span className="text-[10px] text-slate-400 block">Out of {sellerListings.length} total</span>
           </div>
 
           <div className="p-4 rounded-2xl glass-panel border border-amber-500/30 space-y-1">
             <span className="text-amber-300 text-xs font-semibold">In Moderation</span>
             <div className="text-2xl font-bold font-mono text-amber-400">{moderationItemsCount}</div>
+            <span className="text-[10px] text-slate-400 block">Pending review</span>
           </div>
+        </div>
 
-          <div className="p-4 rounded-2xl glass-panel border border-ocean-700 space-y-1">
-            <span className="text-slate-400 text-xs font-semibold">Total Inquiries / Views</span>
-            <div className="text-2xl font-bold font-mono text-cyanGlow">
-              {sellerListings.reduce((sum, l) => sum + (l.views_count || 0), 0)}
+        {/* Phase 4 Quick Links Banner */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Link
+            to="/seller/requests"
+            className="glass-panel-glow border-aqua-500/30 p-5 rounded-3xl flex items-center justify-between group hover:border-cyanGlow transition-all"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-aqua-950 border border-aqua-500/30 text-cyanGlow flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+                🐟
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white group-hover:text-cyanGlow transition-colors">
+                  Breeder Inquiry Inbox
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Review direct purchase requests, confirm stock, and WhatsApp buyers
+                </p>
+              </div>
             </div>
-          </div>
+            <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyanGlow transition-colors" />
+          </Link>
+
+          <Link
+            to="/seller/demand"
+            className="glass-panel p-5 rounded-3xl border border-ocean-700 hover:border-cyanGlow transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-ocean-900 border border-ocean-700 text-emerald-400 flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+                📡
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white group-hover:text-cyanGlow transition-colors">
+                  Coastal Demand Radar
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Explore high-demand species wanted in Mangalore, Udupi & Puttur
+                </p>
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyanGlow transition-colors" />
+          </Link>
         </div>
 
         {/* ========================================================================= */}

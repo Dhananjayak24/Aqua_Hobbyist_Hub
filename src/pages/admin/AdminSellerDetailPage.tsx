@@ -391,7 +391,7 @@ export const AdminSellerDetailPage: React.FC = () => {
                   {auditLogs.map((log) => (
                     <div key={log.id} className="p-3 rounded-xl bg-ocean-900/60 border border-ocean-800 text-xs space-y-1">
                       <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                        <span>{new Date(log.timestamp).toLocaleDateString()}</span>
+                        <span>{new Date(log.created_at || log.timestamp || '').toLocaleDateString()}</span>
                         <span className="font-bold text-cyanGlow">{log.action}</span>
                       </div>
                       <p className="font-semibold text-slate-200">{log.reason || 'Status updated by admin.'}</p>

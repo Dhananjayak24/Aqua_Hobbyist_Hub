@@ -138,6 +138,121 @@ class AnalyticsService {
   public trackAuthEvent(type: 'LOGIN' | 'SIGNUP', role: string): void {
     this.track(type, { metadata: { role } });
   }
+
+  public trackBuyNowClick(payload: {
+    productId: string;
+    sellerId: string;
+    categoryId?: string;
+    speciesId?: string;
+    price?: number;
+    quantity?: number;
+  }): void {
+    this.track('BUY_NOW_CLICK', {
+      productId: payload.productId,
+      sellerId: payload.sellerId,
+      categoryId: payload.categoryId,
+      speciesId: payload.speciesId,
+      price: payload.price,
+      metadata: { quantity: payload.quantity },
+    });
+  }
+
+  public trackPurchaseRequestCreated(payload: {
+    purchaseRequestId: string;
+    productId: string;
+    sellerId: string;
+    categoryId?: string;
+    speciesId?: string;
+    varietyId?: string;
+    price: number;
+    quantity: number;
+    taluk?: string;
+  }): void {
+    this.track('PURCHASE_REQUEST_CREATED', {
+      productId: payload.productId,
+      sellerId: payload.sellerId,
+      categoryId: payload.categoryId,
+      speciesId: payload.speciesId,
+      varietyId: payload.varietyId,
+      price: payload.price,
+      taluk: payload.taluk,
+      metadata: {
+        purchase_request_id: payload.purchaseRequestId,
+        quantity: payload.quantity,
+        total_value: payload.price * payload.quantity,
+      },
+    });
+  }
+
+  public trackWhatsAppClick(payload: {
+    sellerId: string;
+    productId?: string;
+    purchaseRequestId?: string;
+    source?: string;
+  }): void {
+    this.track('WHATSAPP_CLICK', {
+      sellerId: payload.sellerId,
+      productId: payload.productId,
+      source: payload.source || 'MARKETPLACE',
+      metadata: { purchase_request_id: payload.purchaseRequestId },
+    });
+  }
+
+  public trackSellerPhoneClick(payload: {
+    sellerId: string;
+    productId?: string;
+    purchaseRequestId?: string;
+  }): void {
+    this.track('SELLER_PHONE_CLICK', {
+      sellerId: payload.sellerId,
+      productId: payload.productId,
+      metadata: { purchase_request_id: payload.purchaseRequestId },
+    });
+  }
+
+  public trackAvailabilityRequest(payload: {
+    productId?: string;
+    productTitle?: string;
+    speciesId?: string;
+    quantity: number;
+    taluk?: string;
+    maxBudget?: number;
+  }): void {
+    this.track('AVAILABILITY_REQUEST_CREATED', {
+      productId: payload.productId,
+      speciesId: payload.speciesId,
+      taluk: payload.taluk,
+      price: payload.maxBudget,
+      metadata: {
+        product_title: payload.productTitle,
+        quantity: payload.quantity,
+      },
+    });
+  }
+
+  public trackDemandRequest(payload: {
+    productName: string;
+    categoryId?: string;
+    speciesId?: string;
+    quantity: number;
+    taluk?: string;
+    minBudget?: number;
+    maxBudget?: number;
+  }): void {
+    this.track('DEMAND_REQUEST_CREATED', {
+      categoryId: payload.categoryId,
+      speciesId: payload.speciesId,
+      taluk: payload.taluk,
+      price: payload.maxBudget,
+      metadata: {
+        product_name: payload.productName,
+        quantity: payload.quantity,
+        min_budget: payload.minBudget,
+        max_budget: payload.maxBudget,
+      },
+    });
+  }
 }
 
 export const analyticsService = new AnalyticsService();
+

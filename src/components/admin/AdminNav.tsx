@@ -17,6 +17,10 @@ import {
   AlertTriangle,
   Flame,
   ShieldAlert,
+  Inbox,
+  Radar,
+  Bell,
+  Scale,
 } from 'lucide-react';
 
 export const AdminNav: React.FC = () => {
@@ -26,6 +30,10 @@ export const AdminNav: React.FC = () => {
 
   const navItems = [
     { label: 'Overview', path: '/admin/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { label: 'Purchase Requests', path: '/admin/purchase-requests', icon: <Inbox className="w-4 h-4 text-cyanGlow" /> },
+    { label: 'Demand Radar', path: '/admin/demand-requests', icon: <Radar className="w-4 h-4 text-emerald-400" /> },
+    { label: 'Availability Alerts', path: '/admin/availability-requests', icon: <Bell className="w-4 h-4 text-amber-400" /> },
+    { label: 'Request Disputes', path: '/admin/request-reports', icon: <Scale className="w-4 h-4 text-rose-400" /> },
     { label: 'Moderation Queue', path: '/admin/moderation', icon: <Flame className="w-4 h-4 text-cyanGlow" /> },
     { label: 'Seller Verifications', path: '/admin/sellers', icon: <Store className="w-4 h-4" /> },
     { label: 'Listing Moderation', path: '/admin/listings', icon: <Package className="w-4 h-4" /> },

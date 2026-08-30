@@ -138,7 +138,25 @@ export const BuyerAccountPage: React.FC = () => {
         </div>
 
         {/* Shortcuts Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link
+            to="/account/requests"
+            className="p-4 rounded-2xl glass-panel border border-aqua-500/30 hover:border-cyanGlow transition-all flex items-center justify-between group bg-aqua-950/20"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-ocean-900 text-cyanGlow group-hover:scale-105 transition-transform">
+                <span className="text-xl">🐟</span>
+              </div>
+              <div>
+                <h4 className="font-bold text-white text-xs">Purchase Requests</h4>
+                <span className="text-[10px] text-cyanGlow font-mono font-bold">
+                  {user ? dbService.getPurchaseRequests({ buyerId: user.id }).length : 0} Direct Inquiries
+                </span>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-cyanGlow" />
+          </Link>
+
           <Link
             to="/account/wishlist"
             className="p-4 rounded-2xl glass-panel border border-ocean-800 hover:border-aqua-500/40 transition-all flex items-center justify-between group"

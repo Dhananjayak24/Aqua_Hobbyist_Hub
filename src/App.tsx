@@ -29,7 +29,8 @@ import { AdminLoginPage } from './pages/auth/AdminLoginPage';
 import { BuyerAccountPage } from './pages/buyer/BuyerAccountPage';
 import { WishlistPage } from './pages/buyer/WishlistPage';
 import { CartPage } from './pages/buyer/CartPage';
-import { BuyerRequestsPage } from './pages/buyer/BuyerShells';
+import { BuyerPurchaseRequestsPage } from './pages/buyer/BuyerPurchaseRequestsPage';
+import { BuyerPurchaseRequestDetailPage } from './pages/buyer/BuyerPurchaseRequestDetailPage';
 
 // Seller Pages
 import { SellerDashboardPage } from './pages/seller/SellerDashboardPage';
@@ -37,7 +38,9 @@ import { SellerProfilePage } from './pages/seller/SellerProfilePage';
 import { SellerListingsPage } from './pages/seller/SellerListingsPage';
 import { ListingFormPage } from './pages/seller/ListingFormPage';
 import { SellerInventoryPage } from './pages/seller/SellerInventoryPage';
-import { SellerRequestsPage } from './pages/seller/SellerShells';
+import { SellerRequestsPage } from './pages/seller/SellerRequestsPage';
+import { SellerRequestDetailPage } from './pages/seller/SellerRequestDetailPage';
+import { SellerDemandPage } from './pages/seller/SellerDemandPage';
 
 // Admin Pages
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -53,6 +56,10 @@ import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminSpeciesPage } from './pages/admin/AdminSpeciesPage';
 import { AdminLocationsPage } from './pages/admin/AdminLocationsPage';
 import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+import { AdminPurchaseRequestsPage } from './pages/admin/AdminPurchaseRequestsPage';
+import { AdminDemandRequestsPage } from './pages/admin/AdminDemandRequestsPage';
+import { AdminAvailabilityRequestsPage } from './pages/admin/AdminAvailabilityRequestsPage';
+import { AdminRequestReportsPage } from './pages/admin/AdminRequestReportsPage';
 
 // Legal Pages
 import {
@@ -109,7 +116,15 @@ const AppLayout: React.FC = () => {
             path="/account/requests"
             element={
               <ProtectedRoute allowedRoles={['BUYER', 'SELLER', 'ADMIN']}>
-                <BuyerRequestsPage />
+                <BuyerPurchaseRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/account/requests/:id"
+            element={
+              <ProtectedRoute allowedRoles={['BUYER', 'SELLER', 'ADMIN']}>
+                <BuyerPurchaseRequestDetailPage />
               </ProtectedRoute>
             }
           />
@@ -163,6 +178,22 @@ const AppLayout: React.FC = () => {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/seller/requests/:id"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <SellerRequestDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/seller/demand"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <SellerDemandPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Admin Routes */}
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
@@ -171,6 +202,38 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/purchase-requests"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminPurchaseRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/demand-requests"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminDemandRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/availability-requests"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminAvailabilityRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/request-reports"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminRequestReportsPage />
               </ProtectedRoute>
             }
           />
