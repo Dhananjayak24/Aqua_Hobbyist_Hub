@@ -1,0 +1,112 @@
+import React from 'react';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import {
+  Shield,
+  LayoutDashboard,
+  Store,
+  Users,
+  Layers,
+  Fish,
+  MapPin,
+  FileText,
+  LogOut,
+  ExternalLink,
+  Package,
+} from 'lucide-react';
+
+export const AdminNav: React.FC = () => {
+  const { user, logout } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  const navItems = [
+    { label: 'Overview', path: '/admin', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { label: 'Listing Moderation', path: '/admin/listings', icon: <Package className="w-4 h-4" /> },
+    { label: 'Seller Verifications', path: '/admin/sellers', icon: <Store className="w-4 h-4" /> },
+    { label: 'User Directory', path: '/admin/users', icon: <Users className="w-4 h-4" /> },
+    { label: 'Categories', path: '/admin/categories', icon: <Layers className="w-4 h-4" /> },
+    { label: 'Species & Varieties', path: '/admin/species', icon: <Fish className="w-4 h-4" /> },
+    { label: 'DK & Udupi Locations', path: '/admin/locations', icon: <MapPin className="w-4 h-4" /> },
+    { label: 'Audit Logs', path: '/admin/audit-logs', icon: <FileText className="w-4 h-4" /> },
+  ];
+
+  const handleLogout = () => {
+    logout();
+    showToast({
+      type: 'info',
+      title: 'Admin Signed Out',
+      message: 'You have exited the administration portal.',
+    });
+    navigate('/admin/login');
+  };
+
+  return (
+    <aside className="w-full lg:w-64 bg-ocean-950 border-r border-ocean-800/80 flex flex-col flex-shrink-0">
+      {/* Admin Header */}
+      <div className="p-5 border-b border-ocean-800/80 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyanGlow to-aqua-600 p-0.5 flex items-center justify-center shadow-glow-cyan/40">
+            <div className="w-full h-full bg-ocean-950 rounded-[9px] flex items-center justify-center">
+              <Shield className="w-5 h-5 text-cyanGlow" />
+            </div>
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-white font-heading">Admin Portal</h1>
+            <p className="text-[10px] text-cyanGlow font-mono">Aqua Hobbyists Hub</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Admin Info */}
+      <div className="px-5 py-4 bg-ocean-900/50 border-b border-ocean-800/60">
+        <p className="text-xs font-semibold text-white truncate">{user?.name || 'Administrator'}</p>
+        <p className="text-[10px] text-slate-400 font-mono">{user?.email || 'admin@aquakudla.com'}</p>
+        <span className="inline-block mt-1 text-[9px] px-2 py-0.5 rounded-full bg-aqua-500/20 text-cyanGlow font-bold border border-aqua-500/30">
+          SUPER ADMIN
+        </span>
+      </div>
+
+      {/* Nav List */}
+      <nav className="p-3 space-y-1 flex-1">
+        {navItems.map((item) => (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end={item.path === '/admin'}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-all ${
+                isActive
+                  ? 'bg-aqua-500 text-ocean-950 font-bold shadow-glow-cyan/30'
+                  : 'text-slate-300 hover:text-white hover:bg-ocean-900'
+              }`
+            }
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* Footer link to public site & Logout */}
+      <div className="p-3 border-t border-ocean-800/80 space-y-1">
+        <Link
+          to="/"
+          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs text-slate-400 hover:text-cyanGlow hover:bg-ocean-900 transition-colors"
+        >
+          <span>View Public Marketplace</span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+  );
+};

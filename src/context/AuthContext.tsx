@@ -1,0 +1,184 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { User, UserRole } from '../types/auth';
+import { BuyerProfile } from '../types/buyer';
+import { SellerProfile, SellerType } from '../types/seller';
+import { authService } from '../services/authService';
+import { dbService } from '../services/dbService';
+
+interface AuthContextType {
+  user: User | null;
+  role: UserRole | null;
+  buyerProfile: BuyerProfile | null;
+  sellerProfile: SellerProfile | null;
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  isSeller: boolean;
+  isBuyer: boolean;
+  isLoading: boolean;
+  loginWithPhone: (phone: string) => Promise<{ success: boolean; error?: string }>;
+  loginAdmin: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
+  registerBuyer: (params: {
+    name: string;
+    phone: string;
+    email?: string;
+    district?: 'Dakshina Kannada' | 'Udupi';
+    taluk?: string;
+    locality?: string;
+    pincode?: string;
+    latitude?: number;
+    longitude?: number;
+  }) => Promise<{ success: boolean; error?: string }>;
+  registerSeller: (params: {
+    name: string;
+    phone: string;
+    email: string;
+    business_name: string;
+    seller_type: SellerType;
+    description: string;
+    district: 'Dakshina Kannada' | 'Udupi';
+    taluk: string;
+    town: string;
+    locality: string;
+    address: string;
+    latitude?: number;
+    longitude?: number;
+    business_image?: string;
+    gst_number?: string;
+    pan_number?: string;
+    website?: string;
+    instagram?: string;
+    facebook?: string;
+    whatsapp?: string;
+    years_of_experience?: number;
+    delivery_radius?: number;
+    pickup_available: boolean;
+    delivery_available: boolean;
+    service_radius?: number;
+  }) => Promise<{ success: boolean; error?: string }>;
+  logout: () => void;
+  refreshProfiles: () => void;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [buyerProfile, setBuyerProfile] = useState<BuyerProfile | null>(null);
+  const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const loadUserData = useCallback((currentUser: User | null) => {
+    if (!currentUser) {
+      setUser(null);
+      setBuyerProfile(null);
+      setSellerProfile(null);
+      return;
+    }
+
+    setUser(currentUser);
+
+    if (currentUser.role === 'BUYER') {
+      const bProfile = dbService.getBuyerByUserId(currentUser.id) || null;
+      setBuyerProfile(bProfile);
+    } else {
+      setBuyerProfile(null);
+    }
+
+    if (currentUser.role === 'SELLER') {
+      const sProfile = dbService.getSellerByUserId(currentUser.id) || null;
+      setSellerProfile(sProfile);
+    } else {
+      setSellerProfile(null);
+    }
+  }, []);
+
+  const refreshProfiles = useCallback(() => {
+    const currentUser = authService.getCurrentUser();
+    loadUserData(currentUser);
+  }, [loadUserData]);
+
+  useEffect(() => {
+    const currentUser = authService.getCurrentUser();
+    loadUserData(currentUser);
+    setIsLoading(false);
+  }, [loadUserData]);
+
+  const loginWithPhone = async (phone: string) => {
+    const res = await authService.loginWithPhone(phone);
+    if (res.success && res.user) {
+      loadUserData(res.user);
+      return { success: true };
+    }
+    return { success: false, error: res.error };
+  };
+
+  const loginAdmin = async (email: string, pass: string) => {
+    const res = await authService.loginAdmin(email, pass);
+    if (res.success && res.user) {
+      loadUserData(res.user);
+      return { success: true };
+    }
+    return { success: false, error: res.error };
+  };
+
+  const registerBuyer = async (params: any) => {
+    const res = await authService.registerBuyer(params);
+    if (res.success && res.user) {
+      loadUserData(res.user);
+      return { success: true };
+    }
+    return { success: false, error: res.error };
+  };
+
+  const registerSeller = async (params: any) => {
+    const res = await authService.registerSeller(params);
+    if (res.success && res.user) {
+      loadUserData(res.user);
+      return { success: true };
+    }
+    return { success: false, error: res.error };
+  };
+
+  const logout = () => {
+    authService.logout();
+    loadUserData(null);
+  };
+
+  const role = user?.role || null;
+  const isAuthenticated = !!user;
+  const isAdmin = role === 'ADMIN';
+  const isSeller = role === 'SELLER';
+  const isBuyer = role === 'BUYER';
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        role,
+        buyerProfile,
+        sellerProfile,
+        isAuthenticated,
+        isAdmin,
+        isSeller,
+        isBuyer,
+        isLoading,
+        loginWithPhone,
+        loginAdmin,
+        registerBuyer,
+        registerSeller,
+        logout,
+        refreshProfiles,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = (): AuthContextType => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
