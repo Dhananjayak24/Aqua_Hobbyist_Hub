@@ -218,3 +218,24 @@ export interface AnalyticsEvent {
   }
 }
 ```
+
+---
+
+## 5. Phase 6 Market Intelligence Metrics Reference
+
+### A. Core Metric Formulas & Sources
+| Metric Name | Mathematical Formula | Data Sources | Exclusions | Confidence Threshold |
+| :--- | :--- | :--- | :--- | :--- |
+| **Market Pulse Sessions** | `COUNT(DISTINCT session_id)` | `SESSION_STARTED`, `PAGE_VIEW` | Admin, Test accounts | N/A |
+| **Product Attention** | `COUNT(PRODUCT_VIEW + OUT_OF_STOCK_VIEW)` | `PRODUCT_VIEW`, `OUT_OF_STOCK_VIEW` | Admin audits, Test events, Seller self-views | $N \ge 10$ views |
+| **Purchase Intent Inquiries** | `COUNT(PURCHASE_REQUEST_CREATED)` | Operational purchase requests | Test requests, Self-requests | $N \ge 5$ requests |
+| **Unfulfilled Demand Volume** | `COUNT(ZERO_RESULT_SEARCH + AVAILABILITY_REQUEST_CREATED + DEMAND_REQUEST_CREATED)` | Zero-result searches, restock alerts, "I Want This" broadcasts | Admin tests | $N \ge 5$ events |
+| **Normalized Intent Rate** | `(Purchase Requests / Sessions in Location) * 100` | Operational requests & location sessions | Admin sessions | Denominator $\ge 20$ |
+| **Observed Listing Price Range** | `MIN(selling_price), MEDIAN(selling_price), MAX(selling_price)` | Active approved listings table | Suspended/rejected listings | $\ge 3$ observations |
+| **WhatsApp & Phone Leads** | `COUNT(WHATSAPP_CLICK + SELLER_PHONE_CLICK)` | Direct breeder contact buttons | Breeder self-clicks | N/A |
+
+### B. Analytical Limitations & Disclaimers
+1. **Analytics ≠ Confirmed Sales**: Aqua Hobbyists Kudla is a localized discovery and peer inquiry platform. We do not process direct card/gateway payments. Purchase requests and WhatsApp clicks represent buyer intent and peer leads, not verified settlement.
+2. **Descriptive, Not Predictive**: Phase 6 provides factual historical reporting of observed buyer and breeder behavior. It does not predict future stock yields or guarantee commercial return.
+3. **Small Sample Warnings**: Any conversion rate or location metric with fewer than 20 observations ($N < 20$) must be treated with caution.
+

@@ -62,6 +62,17 @@ import { AdminAvailabilityRequestsPage } from './pages/admin/AdminAvailabilityRe
 import { AdminRequestReportsPage } from './pages/admin/AdminRequestReportsPage';
 import { AdminAnalyticsHealthPage } from './pages/admin/AdminAnalyticsHealthPage';
 import { AdminAnalyticsEventsPage } from './pages/admin/AdminAnalyticsEventsPage';
+import { MarketIntelligenceOverviewPage } from './pages/admin/marketIntelligence/MarketIntelligenceOverviewPage';
+import { MarketIntelligenceDemandPage } from './pages/admin/marketIntelligence/MarketIntelligenceDemandPage';
+import { MarketIntelligenceSearchPage } from './pages/admin/marketIntelligence/MarketIntelligenceSearchPage';
+import { MarketIntelligenceSupplyPage } from './pages/admin/marketIntelligence/MarketIntelligenceSupplyPage';
+import { MarketIntelligenceGapsPage } from './pages/admin/marketIntelligence/MarketIntelligenceGapsPage';
+import { MarketIntelligenceLocationsPage } from './pages/admin/marketIntelligence/MarketIntelligenceLocationsPage';
+import { MarketIntelligencePricesPage } from './pages/admin/marketIntelligence/MarketIntelligencePricesPage';
+import { MarketIntelligenceFunnelPage } from './pages/admin/marketIntelligence/MarketIntelligenceFunnelPage';
+import { MarketIntelligenceTimePage } from './pages/admin/marketIntelligence/MarketIntelligenceTimePage';
+import { MarketIntelligenceFoodServicesPage } from './pages/admin/marketIntelligence/MarketIntelligenceFoodServicesPage';
+import { MarketIntelligenceDefinitionsPage } from './pages/admin/marketIntelligence/MarketIntelligenceDefinitionsPage';
 
 // Legal Pages
 import {
@@ -204,6 +215,94 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/demand"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceDemandPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/search"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceSearchPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/supply"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceSupplyPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/gaps"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceGapsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/locations"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceLocationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/prices"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligencePricesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/funnel"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceFunnelPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/time"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceTimePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/food-services"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceFoodServicesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/market-intelligence/definitions"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MarketIntelligenceDefinitionsPage />
               </ProtectedRoute>
             }
           />
