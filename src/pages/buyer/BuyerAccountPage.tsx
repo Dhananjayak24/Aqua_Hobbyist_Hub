@@ -30,10 +30,14 @@ export const BuyerAccountPage: React.FC = () => {
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [district, setDistrict] = useState<DistrictName>(
-    currentBuyer?.district || selectedLocation.district || 'Dakshina Kannada'
+    currentBuyer?.district || (selectedLocation.district === 'Udupi' ? 'Udupi' : 'Dakshina Kannada')
   );
-  const [taluk, setTaluk] = useState(currentBuyer?.taluk || selectedLocation.taluk || 'Mangalore');
-  const [locality, setLocality] = useState(currentBuyer?.locality || selectedLocation.locality || 'Kadri');
+  const [taluk, setTaluk] = useState(
+    currentBuyer?.taluk || (selectedLocation.taluk && selectedLocation.taluk !== 'ALL' ? selectedLocation.taluk : 'Mangalore')
+  );
+  const [locality, setLocality] = useState(
+    currentBuyer?.locality || (selectedLocation.locality && !selectedLocation.is_all && !selectedLocation.locality.startsWith('All ') ? selectedLocation.locality : 'Kadri')
+  );
   const [pincode, setPincode] = useState(currentBuyer?.pincode || selectedLocation.pincode || '');
   const [isSaving, setIsSaving] = useState(false);
 

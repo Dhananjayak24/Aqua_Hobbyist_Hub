@@ -16,12 +16,14 @@ interface LocationContextType {
   isDetectingGps: boolean;
 }
 
-const DEFAULT_LOCATION: UserSelectedLocation = {
-  district: 'Dakshina Kannada',
-  taluk: 'Mangalore',
-  locality: 'Kadri',
-  pincode: '575002',
+export const ALL_COASTAL_LOCATION: UserSelectedLocation = {
+  district: 'ALL',
+  taluk: 'ALL',
+  locality: 'All Coastal Karnataka',
+  is_all: true,
 };
+
+const DEFAULT_LOCATION: UserSelectedLocation = ALL_COASTAL_LOCATION;
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
 
@@ -29,7 +31,10 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [selectedLocation, setSelectedLocationState] = useState<UserSelectedLocation>(() => {
     try {
       const stored = localStorage.getItem(LOCATION_STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed) return parsed;
+      }
     } catch {
       // fallback
     }

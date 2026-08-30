@@ -111,7 +111,9 @@ export const Navbar: React.FC = () => {
           >
             <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyanGlow flex-shrink-0 group-hover:animate-bounce" />
             <span className="max-w-[70px] xs:max-w-[95px] sm:max-w-[140px] truncate font-semibold text-slate-100">
-              {selectedLocation.locality || selectedLocation.taluk || 'Mangalore'}
+              {selectedLocation.is_all
+                ? 'All Coastal Hubs'
+                : selectedLocation.locality || selectedLocation.taluk || 'All Coastal Hubs'}
             </span>
             <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 group-hover:text-cyanGlow transition-colors hidden xs:inline" />
           </button>

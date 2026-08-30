@@ -20,6 +20,7 @@ export interface SearchFilters {
   radiusKm?: number; // 1, 5, 10, 25, 50, 100
   userLat?: number;
   userLon?: number;
+  isAll?: boolean;
 }
 
 export type SortOption =
@@ -162,6 +163,7 @@ class SearchService {
 
       // Radius / Distance filter
       if (
+        !filters.isAll &&
         filters.radiusKm &&
         filters.userLat !== undefined &&
         filters.userLon !== undefined &&

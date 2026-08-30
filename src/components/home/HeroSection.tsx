@@ -75,7 +75,11 @@ export const HeroSection: React.FC = () => {
             className="flex items-center gap-1 text-xs text-slate-300 hover:text-white bg-ocean-800/80 px-2 py-0.5 rounded-full border border-aqua-500/20"
           >
             <MapPin className="w-3 h-3 text-cyanGlow" />
-            <span>{selectedLocation.locality || 'Mangalore'}</span>
+            <span>
+              {selectedLocation.is_all
+                ? 'All Coastal Hubs'
+                : selectedLocation.locality || selectedLocation.taluk || 'All Coastal Hubs'}
+            </span>
           </button>
         </div>
 

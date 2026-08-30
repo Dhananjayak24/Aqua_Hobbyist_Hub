@@ -23,8 +23,8 @@ export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedLocation, openPicker, detectGpsLocation, isDetectingGps } = useLocation();
 
-  const categories = dbService.getCategories();
-  const speciesList = dbService.getSpecies();
+  const categories = useMemo(() => dbService.getCategories(), []);
+  const speciesList = useMemo(() => dbService.getSpecies(), []);
 
   // URL query parameters
   const queryParam = searchParams.get('q') || '';
@@ -68,7 +68,14 @@ export const SearchPage: React.FC = () => {
     if (searchParams.get('discount') === 'true') {
       setHasDiscountOnly(true);
     }
-  }, [searchParams, speciesList]);
+  }, [searchParams]);
+
+  const handleClearQuery = () => {
+    setQuery('');
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('q');
+    setSearchParams(nextParams);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +101,7 @@ export const SearchPage: React.FC = () => {
         radiusKm,
         userLat: selectedLocation.latitude,
         userLon: selectedLocation.longitude,
+        isAll: Boolean(selectedLocation.is_all || (selectedTaluk === 'ALL' && (!selectedLocation.taluk || selectedLocation.taluk === 'ALL'))),
       },
       sortBy
     );
@@ -154,12 +162,7 @@ export const SearchPage: React.FC = () => {
               {query && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuery('');
-                    const p = new URLSearchParams(searchParams);
-                    p.delete('q');
-                    setSearchParams(p);
-                  }}
+                  onClick={handleClearQuery}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
                 >
                   <X className="w-4 h-4" />
@@ -186,7 +189,11 @@ export const SearchPage: React.FC = () => {
                 className="flex items-center gap-1 px-3 py-1 rounded-full bg-ocean-850 hover:bg-ocean-800 border border-aqua-500/30 text-cyanGlow font-semibold transition-all"
               >
                 <MapPin className="w-3.5 h-3.5" />
-                <span>{selectedLocation.locality || selectedLocation.taluk || 'Mangalore'}</span>
+                <span>
+                  {selectedLocation.is_all
+                    ? 'All Coastal Karnataka (DK & Udupi)'
+                    : selectedLocation.locality || selectedLocation.taluk || 'All Coastal Karnataka'}
+                </span>
                 <ChevronDown className="w-3 h-3 text-slate-400" />
               </button>
 

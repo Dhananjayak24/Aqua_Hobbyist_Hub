@@ -42,8 +42,14 @@ export const PurchaseRequestModal: React.FC<PurchaseRequestModalProps> = ({
       UNIT_TYPE_LABELS[listing.unit_type] || listing.unit_type
     }. Are these currently available for pickup or delivery?`
   );
-  const [taluk, setTaluk] = useState<string>(selectedLocation.taluk || 'Mangalore');
-  const [locality, setLocality] = useState<string>(selectedLocation.locality || '');
+  const [taluk, setTaluk] = useState<string>(
+    selectedLocation.taluk && selectedLocation.taluk !== 'ALL' ? selectedLocation.taluk : 'Mangalore'
+  );
+  const [locality, setLocality] = useState<string>(
+    selectedLocation.locality && !selectedLocation.is_all && !selectedLocation.locality.startsWith('All ')
+      ? selectedLocation.locality
+      : ''
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [createdRequest, setCreatedRequest] = useState<PurchaseRequest | null>(null);
 

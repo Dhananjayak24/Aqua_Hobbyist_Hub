@@ -13,11 +13,12 @@ export interface LocationItem {
 }
 
 export interface UserSelectedLocation {
-  district?: DistrictName;
+  district?: DistrictName | 'ALL';
   taluk?: string;
   locality?: string;
   pincode?: string;
   latitude?: number;
   longitude?: number;
   is_gps?: boolean;
+  is_all?: boolean;
 }

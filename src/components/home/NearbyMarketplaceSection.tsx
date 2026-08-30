@@ -14,14 +14,15 @@ export const NearbyMarketplaceSection: React.FC = () => {
       {
         userLat: selectedLocation.latitude,
         userLon: selectedLocation.longitude,
-        radiusKm,
+        radiusKm: selectedLocation.is_all ? undefined : radiusKm,
+        isAll: Boolean(selectedLocation.is_all),
         inStockOnly: true,
       },
       'nearest',
       1,
       8
     );
-  }, [selectedLocation.latitude, selectedLocation.longitude, radiusKm]);
+  }, [selectedLocation.latitude, selectedLocation.longitude, selectedLocation.is_all, radiusKm]);
 
   return (
     <section className="py-12 sm:py-16 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-ocean-800/60">
@@ -32,16 +33,18 @@ export const NearbyMarketplaceSection: React.FC = () => {
             <span>Local Discovery</span>
           </div>
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white font-heading">
-            Available Near You
+            {selectedLocation.is_all ? 'Popular in Coastal Karnataka' : 'Available Near You'}
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Live ornamental fish, aquatic gear and feeds from breeders around{' '}
+            Live ornamental fish, aquatic gear and feeds from breeders across{' '}
             <button
               type="button"
               onClick={openPicker}
               className="text-cyanGlow font-semibold underline underline-offset-4 hover:text-white"
             >
-              {selectedLocation.locality || selectedLocation.taluk || 'Mangalore'}
+              {selectedLocation.is_all
+                ? 'All Coastal Karnataka (DK & Udupi)'
+                : selectedLocation.locality || selectedLocation.taluk || 'All Coastal Karnataka'}
             </button>
           </p>
         </div>
