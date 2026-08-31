@@ -73,6 +73,21 @@ import { MarketIntelligenceFunnelPage } from './pages/admin/marketIntelligence/M
 import { MarketIntelligenceTimePage } from './pages/admin/marketIntelligence/MarketIntelligenceTimePage';
 import { MarketIntelligenceFoodServicesPage } from './pages/admin/marketIntelligence/MarketIntelligenceFoodServicesPage';
 import { MarketIntelligenceDefinitionsPage } from './pages/admin/marketIntelligence/MarketIntelligenceDefinitionsPage';
+import { OpportunityOverviewPage } from './pages/admin/opportunities/OpportunityOverviewPage';
+import { OpportunityProductsPage } from './pages/admin/opportunities/OpportunityProductsPage';
+import { OpportunityVarietiesPage } from './pages/admin/opportunities/OpportunityVarietiesPage';
+import { OpportunityLocationsPage } from './pages/admin/opportunities/OpportunityLocationsPage';
+import { OpportunityPricesPage } from './pages/admin/opportunities/OpportunityPricesPage';
+import { OpportunityFoodPage } from './pages/admin/opportunities/OpportunityFoodPage';
+import { OpportunityServicesPage } from './pages/admin/opportunities/OpportunityServicesPage';
+import { OpportunityTrendsPage } from './pages/admin/opportunities/OpportunityTrendsPage';
+import { OpportunitySupplyGapsPage } from './pages/admin/opportunities/OpportunitySupplyGapsPage';
+import { OpportunityDecliningPage } from './pages/admin/opportunities/OpportunityDecliningPage';
+import { OpportunityHistoryPage } from './pages/admin/opportunities/OpportunityHistoryPage';
+import { OpportunitySettingsPage } from './pages/admin/opportunities/OpportunitySettingsPage';
+import { OpportunityMethodologyPage } from './pages/admin/opportunities/OpportunityMethodologyPage';
+import { OpportunityReportPage } from './pages/admin/opportunities/OpportunityReportPage';
+import { OpportunityDetailPage } from './pages/admin/opportunities/OpportunityDetailPage';
 
 // Legal Pages
 import {
@@ -215,6 +230,127 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Phase 7 Opportunity Engine Routes */}
+          <Route
+            path="/admin/opportunities"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/products"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityProductsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/varieties"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityVarietiesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/locations"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityLocationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/prices"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityPricesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/food"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityFoodPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/services"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityServicesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/trends"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityTrendsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/supply-gaps"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunitySupplyGapsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/declining"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityDecliningPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/history"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityHistoryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/settings"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunitySettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/methodology"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityMethodologyPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/report"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityReportPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/opportunities/:id"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <OpportunityDetailPage />
               </ProtectedRoute>
             }
           />

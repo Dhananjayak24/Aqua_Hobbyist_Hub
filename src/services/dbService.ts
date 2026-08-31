@@ -15,6 +15,13 @@ import { AvailabilityRequest, AvailabilityRequestStatus } from '../types/availab
 import { DemandRequest, DemandRequestStatus, AggregatedDemandItem } from '../types/demand';
 import { RequestReport, RequestReportStatus } from '../types/requestReport';
 import {
+  OpportunityRecord,
+  OpportunitySnapshot,
+  OpportunityStatus,
+  ScoringWeightsConfig,
+  WeightAuditLog,
+} from '../types/opportunity';
+import {
   SEED_USERS,
   SEED_SELLERS,
   SEED_CATEGORIES,
@@ -52,6 +59,10 @@ const STORAGE_KEYS = {
   AVAILABILITY_REQUESTS: 'ahh_availability_requests',
   DEMAND_REQUESTS: 'ahh_demand_requests',
   REQUEST_REPORTS: 'ahh_request_reports',
+  OPPORTUNITY_SETTINGS: 'ahh_opportunity_settings',
+  OPPORTUNITY_RECORDS: 'ahh_opportunity_records',
+  OPPORTUNITY_SNAPSHOTS: 'ahh_opportunity_snapshots',
+  OPPORTUNITY_WEIGHT_AUDITS: 'ahh_opportunity_weight_audits',
 };
 
 // Safe LocalStorage helpers
@@ -2355,6 +2366,138 @@ class DatabaseService {
 
     setItem(STORAGE_KEYS.REQUEST_REPORTS, all);
     return rep;
+  }
+
+  // ================= OPPORTUNITY ENGINE STORAGE =================
+  public getOpportunitySettings(): ScoringWeightsConfig {
+    return getItem<ScoringWeightsConfig>(STORAGE_KEYS.OPPORTUNITY_SETTINGS, {
+      demandWeight: 25,
+      supplyScarcityWeight: 20,
+      purchaseIntentWeight: 20,
+      unfulfilledDemandWeight: 15,
+      trendWeight: 10,
+      priceWeight: 5,
+      locationWeight: 5,
+      minScoreThreshold: 60,
+      minSampleThreshold: 5,
+      algorithmVersion: 'v1.0',
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'System Default',
+    });
+  }
+
+  public saveOpportunitySettings(
+    newSettings: ScoringWeightsConfig,
+    changedBy: string = 'Admin',
+    reason: string = 'Manual weight adjustment'
+  ): ScoringWeightsConfig {
+    const oldSettings = this.getOpportunitySettings();
+
+    // Increment algorithm version if weights changed
+    const currentVerNum = parseFloat(oldSettings.algorithmVersion.replace('v', '')) || 1.0;
+    const nextVer = `v${(currentVerNum + 0.1).toFixed(1)}`;
+
+    const updatedSettings: ScoringWeightsConfig = {
+      ...newSettings,
+      algorithmVersion: nextVer,
+      updatedAt: new Date().toISOString(),
+      updatedBy: changedBy,
+    };
+
+    setItem(STORAGE_KEYS.OPPORTUNITY_SETTINGS, updatedSettings);
+
+    // Record audit log
+    const audits = this.getOpportunityWeightAudits();
+    const audit: WeightAuditLog = {
+      id: `audit_w_${Date.now()}`,
+      oldWeights: oldSettings,
+      newWeights: updatedSettings,
+      changedBy,
+      timestamp: new Date().toISOString(),
+      reason,
+      algorithmVersion: nextVer,
+    };
+    audits.unshift(audit);
+    setItem(STORAGE_KEYS.OPPORTUNITY_WEIGHT_AUDITS, audits);
+
+    return updatedSettings;
+  }
+
+  public getOpportunityWeightAudits(): WeightAuditLog[] {
+    return getItem<WeightAuditLog[]>(STORAGE_KEYS.OPPORTUNITY_WEIGHT_AUDITS, []);
+  }
+
+  public getOpportunityRecords(): OpportunityRecord[] {
+    return getItem<OpportunityRecord[]>(STORAGE_KEYS.OPPORTUNITY_RECORDS, []);
+  }
+
+  public saveOpportunityRecords(records: OpportunityRecord[]): void {
+    setItem(STORAGE_KEYS.OPPORTUNITY_RECORDS, records);
+  }
+
+  public updateOpportunityStatus(id: string, status: OpportunityStatus): OpportunityRecord | null {
+    const records = this.getOpportunityRecords();
+    const target = records.find((r) => r.id === id);
+    if (!target) return null;
+
+    target.status = status;
+    target.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.OPPORTUNITY_RECORDS, records);
+    return target;
+  }
+
+  public toggleOpportunityWatch(id: string): OpportunityRecord | null {
+    const records = this.getOpportunityRecords();
+    const target = records.find((r) => r.id === id);
+    if (!target) return null;
+
+    target.is_watched = !target.is_watched;
+    target.status = target.is_watched ? 'WATCHING' : 'NEW';
+    target.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.OPPORTUNITY_RECORDS, records);
+    return target;
+  }
+
+  public addOpportunityNote(id: string, note: string): OpportunityRecord | null {
+    const records = this.getOpportunityRecords();
+    const target = records.find((r) => r.id === id);
+    if (!target) return null;
+
+    target.admin_notes = note;
+    target.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.OPPORTUNITY_RECORDS, records);
+    return target;
+  }
+
+  public validateOpportunity(
+    id: string,
+    validatedBy: string,
+    validationNote: string
+  ): OpportunityRecord | null {
+    const records = this.getOpportunityRecords();
+    const target = records.find((r) => r.id === id);
+    if (!target) return null;
+
+    target.status = 'VALIDATED';
+    target.validation_record = {
+      validated_by: validatedBy,
+      validated_at: new Date().toISOString(),
+      validation_note: validationNote,
+    };
+    target.updated_at = new Date().toISOString();
+    setItem(STORAGE_KEYS.OPPORTUNITY_RECORDS, records);
+    return target;
+  }
+
+  public getOpportunitySnapshots(): OpportunitySnapshot[] {
+    return getItem<OpportunitySnapshot[]>(STORAGE_KEYS.OPPORTUNITY_SNAPSHOTS, []);
+  }
+
+  public saveOpportunitySnapshots(snapshots: OpportunitySnapshot[]): void {
+    const existing = this.getOpportunitySnapshots();
+    const merged = [...existing, ...snapshots];
+    // Keep max 500 snapshots
+    setItem(STORAGE_KEYS.OPPORTUNITY_SNAPSHOTS, merged.slice(-500));
   }
 
   // Reset database to seed

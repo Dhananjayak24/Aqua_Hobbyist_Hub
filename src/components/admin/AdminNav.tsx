@@ -23,6 +23,7 @@ import {
   Scale,
   Activity,
   TrendingUp,
+  Sparkles,
 } from 'lucide-react';
 
 export const AdminNav: React.FC = () => {
@@ -32,6 +33,7 @@ export const AdminNav: React.FC = () => {
 
   const navItems = [
     { label: 'Overview', path: '/admin/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { label: 'Opportunity Engine', path: '/admin/opportunities', icon: <Sparkles className="w-4 h-4 text-amber-400" /> },
     { label: 'Market Intelligence', path: '/admin/market-intelligence', icon: <TrendingUp className="w-4 h-4 text-cyanGlow" /> },
     { label: 'Analytics Health', path: '/admin/analytics/health', icon: <Activity className="w-4 h-4 text-emerald-400" /> },
     { label: 'Event Explorer', path: '/admin/analytics/events', icon: <Layers className="w-4 h-4 text-slate-400" /> },
