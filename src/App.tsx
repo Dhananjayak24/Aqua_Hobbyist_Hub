@@ -41,6 +41,8 @@ import { SellerInventoryPage } from './pages/seller/SellerInventoryPage';
 import { SellerRequestsPage } from './pages/seller/SellerRequestsPage';
 import { SellerRequestDetailPage } from './pages/seller/SellerRequestDetailPage';
 import { SellerDemandPage } from './pages/seller/SellerDemandPage';
+import { SellerPromotionsPage } from './pages/seller/SellerPromotionsPage';
+import { SellerInsightsPage } from './pages/seller/SellerInsightsPage';
 
 // Admin Pages
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -89,6 +91,19 @@ import { OpportunityMethodologyPage } from './pages/admin/opportunities/Opportun
 import { OpportunityReportPage } from './pages/admin/opportunities/OpportunityReportPage';
 import { OpportunityDetailPage } from './pages/admin/opportunities/OpportunityDetailPage';
 
+// Admin Monetization Pages (Phase 8)
+import { MonetizationOverviewPage } from './pages/admin/monetization/MonetizationOverviewPage';
+import { MonetizationRequestsPage } from './pages/admin/monetization/MonetizationRequestsPage';
+import { MonetizationActivePage } from './pages/admin/monetization/MonetizationActivePage';
+import { MonetizationExpiredPage } from './pages/admin/monetization/MonetizationExpiredPage';
+import { MonetizationFeaturedSellersPage } from './pages/admin/monetization/MonetizationFeaturedSellersPage';
+import { MonetizationSponsoredListingsPage } from './pages/admin/monetization/MonetizationSponsoredListingsPage';
+import { MonetizationAdsPage } from './pages/admin/monetization/MonetizationAdsPage';
+import { MonetizationRevenuePage } from './pages/admin/monetization/MonetizationRevenuePage';
+import { MonetizationPerformancePage } from './pages/admin/monetization/MonetizationPerformancePage';
+import { MonetizationSettingsPage } from './pages/admin/monetization/MonetizationSettingsPage';
+import { MonetizationReportPage } from './pages/admin/monetization/MonetizationReportPage';
+
 // Legal Pages
 import {
   PrivacyPolicyPage,
@@ -98,6 +113,8 @@ import {
   CookiePolicyPage,
   RestrictedSpeciesPage,
   ReportListingPage,
+  PromotionTermsPage,
+  AdvertisingDisclosurePage,
 } from './pages/legal/LegalPages';
 
 const AppLayout: React.FC = () => {
@@ -222,6 +239,22 @@ const AppLayout: React.FC = () => {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/seller/promotions"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <SellerPromotionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/seller/insights"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <SellerInsightsPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Admin Routes */}
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
@@ -230,6 +263,95 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Phase 8 Monetization & Advertising Routes */}
+          <Route
+            path="/admin/monetization"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/requests"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/active"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationActivePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/expired"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationExpiredPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/featured-sellers"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationFeaturedSellersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/sponsored-listings"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationSponsoredListingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/ads"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationAdsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/revenue"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationRevenuePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/performance"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationPerformancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/settings"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationSettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monetization/report"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <MonetizationReportPage />
               </ProtectedRoute>
             }
           />
@@ -595,6 +717,8 @@ const AppLayout: React.FC = () => {
           <Route path="/legal/cookies" element={<CookiePolicyPage />} />
           <Route path="/legal/restricted-species" element={<RestrictedSpeciesPage />} />
           <Route path="/legal/report-listing" element={<ReportListingPage />} />
+          <Route path="/legal/promotion-terms" element={<PromotionTermsPage />} />
+          <Route path="/legal/advertising-disclosure" element={<AdvertisingDisclosurePage />} />
 
           {/* 404 Fallback */}
           <Route

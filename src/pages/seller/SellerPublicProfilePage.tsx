@@ -8,6 +8,7 @@ import {
   MapPin,
   MessageCircle,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 
 export const SellerPublicProfilePage: React.FC = () => {
@@ -21,6 +22,15 @@ export const SellerPublicProfilePage: React.FC = () => {
     return id
       ? dbService.getApprovedPublicListings().filter((l) => l.seller_id === id)
       : [];
+  }, [id]);
+
+  const activeFeaturedPromo = useMemo(() => {
+    if (!id) return null;
+    return (
+      dbService
+        .getPromotionsBySeller(id)
+        .find((p) => p.status === 'ACTIVE' && p.promotion_type === 'FEATURED_SELLER') || null
+    );
   }, [id]);
 
   useEffect(() => {
@@ -95,9 +105,17 @@ export const SellerPublicProfilePage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-1 text-[11px] font-bold text-cyanGlow bg-aqua-950 px-2.5 py-0.5 rounded-full border border-aqua-500/30">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyanGlow" />
-                  <span>Verified Coastal Breeder</span>
+                <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                  {activeFeaturedPromo && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-950/80 px-2.5 py-0.5 rounded-full border border-amber-500/40">
+                      <Sparkles className="w-3 h-3 fill-current text-amber-400" />
+                      <span>Featured Breeder Spotlight</span>
+                    </span>
+                  )}
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-cyanGlow bg-aqua-950 px-2.5 py-0.5 rounded-full border border-aqua-500/30">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-cyanGlow" />
+                    <span>Verified Coastal Breeder</span>
+                  </div>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-heading">
                   {seller.business_name}

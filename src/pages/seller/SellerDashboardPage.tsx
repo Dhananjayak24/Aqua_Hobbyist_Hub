@@ -287,46 +287,86 @@ export const SellerDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Phase 4 Quick Links Banner */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Phase 4 & Phase 8 Quick Links Banner */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Link
             to="/seller/requests"
-            className="glass-panel-glow border-aqua-500/30 p-5 rounded-3xl flex items-center justify-between group hover:border-cyanGlow transition-all"
+            className="glass-panel-glow border-aqua-500/30 p-4 rounded-2xl flex items-center justify-between group hover:border-cyanGlow transition-all"
           >
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-aqua-950 border border-aqua-500/30 text-cyanGlow flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-aqua-950 border border-aqua-500/30 text-cyanGlow flex items-center justify-center text-lg group-hover:scale-105 transition-transform">
                 🐟
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white group-hover:text-cyanGlow transition-colors">
-                  Breeder Inquiry Inbox
+                <h3 className="text-xs font-bold text-white group-hover:text-cyanGlow transition-colors">
+                  Inquiry Inbox
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Review direct purchase requests, confirm stock, and WhatsApp buyers
+                <p className="text-[11px] text-slate-400">
+                  Buyer purchase requests
                 </p>
               </div>
             </div>
-            <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyanGlow transition-colors" />
+            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyanGlow transition-colors" />
           </Link>
 
           <Link
             to="/seller/demand"
-            className="glass-panel p-5 rounded-3xl border border-ocean-700 hover:border-cyanGlow transition-all flex items-center justify-between group"
+            className="glass-panel p-4 rounded-2xl border border-ocean-700 hover:border-cyanGlow transition-all flex items-center justify-between group"
           >
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-ocean-900 border border-ocean-700 text-emerald-400 flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-ocean-900 border border-ocean-700 text-emerald-400 flex items-center justify-center text-lg group-hover:scale-105 transition-transform">
                 📡
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white group-hover:text-cyanGlow transition-colors">
-                  Coastal Demand Radar
+                <h3 className="text-xs font-bold text-white group-hover:text-cyanGlow transition-colors">
+                  Demand Radar
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Explore high-demand species wanted in Mangalore, Udupi & Puttur
+                <p className="text-[11px] text-slate-400">
+                  Unmet species requests
                 </p>
               </div>
             </div>
-            <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyanGlow transition-colors" />
+            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyanGlow transition-colors" />
+          </Link>
+
+          <Link
+            to="/seller/promotions"
+            className="glass-panel p-4 rounded-2xl border border-amber-500/40 hover:border-amber-400 bg-amber-950/20 transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-950 border border-amber-500/40 text-amber-400 flex items-center justify-center text-lg group-hover:scale-105 transition-transform">
+                ✨
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-amber-300 group-hover:text-amber-200 transition-colors">
+                  Promote Listings
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Boost & homepage spotlights
+                </p>
+              </div>
+            </div>
+            <ExternalLink className="w-3.5 h-3.5 text-amber-500 group-hover:text-amber-300 transition-colors" />
+          </Link>
+
+          <Link
+            to="/seller/insights"
+            className="glass-panel p-4 rounded-2xl border border-purple-500/40 hover:border-purple-400 bg-purple-950/20 transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-950 border border-purple-500/40 text-purple-400 flex items-center justify-center text-lg group-hover:scale-105 transition-transform">
+                📊
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-purple-300 group-hover:text-purple-200 transition-colors">
+                  Breeder Insights
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Views, clicks & inquiries
+                </p>
+              </div>
+            </div>
+            <ExternalLink className="w-3.5 h-3.5 text-purple-500 group-hover:text-purple-300 transition-colors" />
           </Link>
         </div>
 

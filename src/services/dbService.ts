@@ -22,6 +22,17 @@ import {
   WeightAuditLog,
 } from '../types/opportunity';
 import {
+  PromotionPackage,
+  PromotionRecord,
+  PromotionStatus,
+  MonetizationSettings,
+  RevenueRecord,
+  PromotionAuditLog,
+  SellerPromotionFeedback,
+  PromotionType,
+  PromotionPlacement,
+} from '../types/monetization';
+import {
   SEED_USERS,
   SEED_SELLERS,
   SEED_CATEGORIES,
@@ -63,6 +74,12 @@ const STORAGE_KEYS = {
   OPPORTUNITY_RECORDS: 'ahh_opportunity_records',
   OPPORTUNITY_SNAPSHOTS: 'ahh_opportunity_snapshots',
   OPPORTUNITY_WEIGHT_AUDITS: 'ahh_opportunity_weight_audits',
+  PROMOTION_PACKAGES: 'ahh_promotion_packages',
+  PROMOTIONS: 'ahh_promotions',
+  MONETIZATION_SETTINGS: 'ahh_monetization_settings',
+  REVENUE_RECORDS: 'ahh_revenue_records',
+  PROMOTION_AUDITS: 'ahh_promotion_audits',
+  SELLER_PROMOTION_FEEDBACK: 'ahh_seller_promotion_feedback',
 };
 
 // Safe LocalStorage helpers
@@ -84,6 +101,316 @@ function setItem<T>(key: string, value: T): void {
   }
 }
 
+const DEFAULT_PROMOTION_PACKAGES: PromotionPackage[] = [
+  {
+    id: 'pkg_boost_7d',
+    name: 'Search & Category Boost',
+    promotion_type: 'BOOST_LISTING',
+    duration_days: 7,
+    base_price_inr: 99,
+    description: 'Boost your listing visibility in search results and relevant category browse lists.',
+    placement: 'SEARCH_RESULTS',
+    badge_label: 'Boosted',
+    is_active: true,
+    features: [
+      'Priority placement in search results for related species',
+      'Distinctive highlighted card border',
+      '7 days guaranteed boosted discovery',
+      'Direct buyer lead telemetry',
+    ],
+  },
+  {
+    id: 'pkg_featured_7d',
+    name: 'Featured Category Spotlight',
+    promotion_type: 'FEATURED_LISTING',
+    duration_days: 7,
+    base_price_inr: 199,
+    description: 'Top-tier pinned placement inside dedicated category showcase rows.',
+    placement: 'CATEGORY_PAGE',
+    badge_label: 'Featured',
+    is_active: true,
+    features: [
+      'Pinned at top of category showcase',
+      'Prominent gold "Sponsored" badge',
+      '7 days category dominance',
+      'Full inquiry and purchase request metrics',
+    ],
+  },
+  {
+    id: 'pkg_home_7d',
+    name: 'Homepage Prime Spotlight',
+    promotion_type: 'HOMEPAGE_FEATURE',
+    duration_days: 7,
+    base_price_inr: 499,
+    description: 'Prime exposure on the Aqua Hobbyists Kudla homepage "Featured from Local Sellers" row.',
+    placement: 'HOMEPAGE',
+    badge_label: 'Homepage Spotlight',
+    is_active: true,
+    features: [
+      'High-impact showcase directly on main homepage',
+      'Maximum visibility across all coastal visitors',
+      '7 days featured campaign',
+      'Full funnel attribution & telemetry',
+    ],
+  },
+  {
+    id: 'pkg_seller_14d',
+    name: 'Featured Hobbyist & Breeder Profile',
+    promotion_type: 'FEATURED_SELLER',
+    duration_days: 14,
+    base_price_inr: 399,
+    description: 'Showcase your breeding farm or store in the "Featured Hobbyists & Sellers" carousel.',
+    placement: 'HOMEPAGE',
+    badge_label: 'Featured Breeder',
+    is_active: true,
+    features: [
+      'Featured Farm card with specialties on Homepage',
+      'Direct WhatsApp and profile visit leads',
+      '14 days sustained breeder branding',
+      'Verified Breeder badge emphasis',
+    ],
+  },
+  {
+    id: 'pkg_location_7d',
+    name: 'Coastal Taluk Geo-Spotlight',
+    promotion_type: 'LOCATION_SPOTLIGHT',
+    duration_days: 7,
+    base_price_inr: 149,
+    description: 'Targeted top placement for buyers searching within specific taluks (Mangalore, Puttur, Ullal, etc.).',
+    placement: 'LOCATION_PAGE',
+    badge_label: 'Local Spotlight',
+    is_active: true,
+    features: [
+      'Hyperlocal coastal targeting in selected taluk',
+      'Top placement on taluk discovery grids',
+      '7 days targeted reach',
+      'Local phone & WhatsApp inquiry tracking',
+    ],
+  },
+];
+
+const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
+  sponsored_listings_enabled: true,
+  seller_promotions_enabled: true,
+  ads_enabled: false,
+  seller_premium_enabled: false,
+  manual_payments_enabled: true,
+
+  max_homepage_sponsored_listings: 3,
+  max_search_sponsored_listings: 2,
+  max_category_sponsored_listings: 2,
+  max_featured_sellers: 5,
+  max_active_promotions_per_seller: 3,
+
+  min_sample_impressions_threshold: 100,
+
+  adsense_publisher_id: '',
+  adsense_auto_ads_enabled: false,
+  adsense_status: 'NOT_CONFIGURED',
+  adsense_ad_slots: {
+    homepage_banner_slot_id: '',
+    category_sidebar_slot_id: '',
+    search_bottom_slot_id: '',
+    product_detail_slot_id: '',
+  },
+
+  business_name: 'Aqua Hobbyists Kudla',
+  support_email: 'support@aquakudla.in',
+  business_contact: '+91 98451 12233',
+  currency: 'INR',
+
+  updated_at: new Date().toISOString(),
+  updated_by: 'System Seed',
+};
+
+const SEED_PROMOTIONS: PromotionRecord[] = [
+  {
+    id: 'prm_101',
+    seller_id: 'usr_seller_001',
+    seller_name: 'Rajesh Kumar',
+    seller_business_name: 'Coastal Aqua Farms',
+    listing_id: 'lst_001',
+    listing_title: 'Blue Moscow Guppy (Breeding Trio: 1M + 2F)',
+    category_id: 'cat_fish',
+    category_name: 'Live Fish',
+    species_name: 'Guppy',
+    variety_name: 'Blue Moscow Guppy',
+    district: 'Dakshina Kannada',
+    taluk: 'Mangalore',
+    promotion_type: 'HOMEPAGE_FEATURE',
+    placement: 'HOMEPAGE',
+    duration_days: 7,
+    requested_amount_inr: 499,
+    approved_amount_inr: 499,
+    discount_inr: 0,
+    is_free_grant: false,
+    payment_status: 'MANUAL_CONFIRMED',
+    payment_reference: 'UPI_REC_98451122_01',
+    payment_notes: 'Paid via GPay to admin contact',
+    payment_confirmed_at: new Date(Date.now() - 4 * 86400000).toISOString(),
+    payment_confirmed_by: 'Super Admin',
+    status: 'ACTIVE',
+    priority: 1,
+    start_at: new Date(Date.now() - 4 * 86400000).toISOString(),
+    end_at: new Date(Date.now() + 3 * 86400000).toISOString(),
+    created_at: new Date(Date.now() - 5 * 86400000).toISOString(),
+    updated_at: new Date(Date.now() - 4 * 86400000).toISOString(),
+    seller_note: 'Promote high-quality imported Blue Moscow trio stock for coastal hobbyists.',
+    approved_by: 'Super Admin',
+    approved_at: new Date(Date.now() - 4 * 86400000).toISOString(),
+  },
+  {
+    id: 'prm_102',
+    seller_id: 'usr_seller_002',
+    seller_name: 'Kavitha Shetty',
+    seller_business_name: 'Kudla Betta Studio',
+    listing_id: 'lst_002',
+    listing_title: 'Dumbo Ear Halfmoon Betta (Show Grade Male)',
+    category_id: 'cat_fish',
+    category_name: 'Live Fish',
+    species_name: 'Betta',
+    variety_name: 'Dumbo Ear Halfmoon Betta',
+    district: 'Dakshina Kannada',
+    taluk: 'Puttur',
+    promotion_type: 'BOOST_LISTING',
+    placement: 'SEARCH_RESULTS',
+    duration_days: 7,
+    requested_amount_inr: 99,
+    approved_amount_inr: 99,
+    discount_inr: 0,
+    is_free_grant: false,
+    payment_status: 'MANUAL_CONFIRMED',
+    payment_reference: 'CASH_REC_PUTTUR_02',
+    payment_notes: 'Cash verified during farm visit',
+    payment_confirmed_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    payment_confirmed_by: 'Super Admin',
+    status: 'ACTIVE',
+    priority: 2,
+    start_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    end_at: new Date(Date.now() + 5 * 86400000).toISOString(),
+    created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+    updated_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    seller_note: 'Boost visibility for show-grade Dumbo Ear Bettas in Puttur & Mangalore.',
+    approved_by: 'Super Admin',
+    approved_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+  },
+  {
+    id: 'prm_103',
+    seller_id: 'usr_seller_001',
+    seller_name: 'Rajesh Kumar',
+    seller_business_name: 'Coastal Aqua Farms',
+    listing_id: 'lst_003',
+    listing_title: 'Black Lace Angelfish (Breeder Pair)',
+    category_id: 'cat_fish',
+    category_name: 'Live Fish',
+    species_name: 'Angelfish',
+    variety_name: 'Black Lace Angelfish',
+    district: 'Dakshina Kannada',
+    taluk: 'Mangalore',
+    promotion_type: 'FEATURED_LISTING',
+    placement: 'CATEGORY_PAGE',
+    duration_days: 7,
+    requested_amount_inr: 199,
+    approved_amount_inr: 199,
+    discount_inr: 0,
+    is_free_grant: false,
+    payment_status: 'PENDING',
+    status: 'REQUESTED',
+    priority: 3,
+    created_at: new Date(Date.now() - 12 * 3600000).toISOString(),
+    updated_at: new Date(Date.now() - 12 * 3600000).toISOString(),
+    seller_note: 'Requesting category spotlight for our mature Angelfish breeding pair.',
+  },
+  {
+    id: 'prm_104',
+    seller_id: 'usr_seller_003',
+    seller_name: 'Anand Rao',
+    seller_business_name: 'Udupi Shrimp & Planted Lab',
+    listing_id: 'lst_004',
+    listing_title: 'Fire Red Cherry Shrimp (Pack of 10 + 2 Free)',
+    category_id: 'cat_fish',
+    category_name: 'Live Fish',
+    species_name: 'Shrimp',
+    variety_name: 'Fire Red Shrimp',
+    district: 'Udupi',
+    taluk: 'Udupi',
+    promotion_type: 'BOOST_LISTING',
+    placement: 'SEARCH_RESULTS',
+    duration_days: 7,
+    requested_amount_inr: 99,
+    approved_amount_inr: 0,
+    discount_inr: 99,
+    is_free_grant: true,
+    payment_status: 'NOT_REQUIRED',
+    status: 'EXPIRED',
+    priority: 5,
+    start_at: new Date(Date.now() - 16 * 86400000).toISOString(),
+    end_at: new Date(Date.now() - 9 * 86400000).toISOString(),
+    created_at: new Date(Date.now() - 17 * 86400000).toISOString(),
+    updated_at: new Date(Date.now() - 9 * 86400000).toISOString(),
+    seller_note: 'Community pilot campaign grant for Udupi shrimp breeder.',
+    admin_notes: 'Free promotion grant for verified breeder launch.',
+    approved_by: 'Super Admin',
+    approved_at: new Date(Date.now() - 16 * 86400000).toISOString(),
+  },
+];
+
+const SEED_REVENUE_RECORDS: RevenueRecord[] = [
+  {
+    id: 'rev_101',
+    revenue_source: 'PROMOTION',
+    promotion_id: 'prm_101',
+    seller_id: 'usr_seller_001',
+    seller_name: 'Coastal Aqua Farms',
+    amount_inr: 499,
+    currency: 'INR',
+    payment_status: 'PAID',
+    recorded_at: new Date(Date.now() - 4 * 86400000).toISOString(),
+    payment_date: new Date(Date.now() - 4 * 86400000).toISOString().split('T')[0],
+    recorded_by: 'Super Admin',
+    reference_note: 'UPI_REC_98451122_01 (GPay)',
+    invoice_number: 'INV-2026-001',
+  },
+  {
+    id: 'rev_102',
+    revenue_source: 'PROMOTION',
+    promotion_id: 'prm_102',
+    seller_id: 'usr_seller_002',
+    seller_name: 'Kudla Betta Studio',
+    amount_inr: 99,
+    currency: 'INR',
+    payment_status: 'PAID',
+    recorded_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    payment_date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0],
+    recorded_by: 'Super Admin',
+    reference_note: 'CASH_REC_PUTTUR_02',
+    invoice_number: 'INV-2026-002',
+  },
+];
+
+const SEED_PROMOTION_AUDITS: PromotionAuditLog[] = [
+  {
+    id: 'paud_001',
+    promotion_id: 'prm_101',
+    action: 'PROMOTION_ACTIVATED',
+    old_status: 'UNDER_REVIEW',
+    new_status: 'ACTIVE',
+    changed_by: 'Super Admin',
+    timestamp: new Date(Date.now() - 4 * 86400000).toISOString(),
+    reason: 'Manual payment verified (GPay ₹499)',
+  },
+  {
+    id: 'paud_002',
+    promotion_id: 'prm_102',
+    action: 'PROMOTION_ACTIVATED',
+    old_status: 'REQUESTED',
+    new_status: 'ACTIVE',
+    changed_by: 'Super Admin',
+    timestamp: new Date(Date.now() - 2 * 86400000).toISOString(),
+    reason: 'Cash verified during Puttur farm audit (₹99)',
+  },
+];
+
 class DatabaseService {
   private initialized = false;
 
@@ -94,13 +421,13 @@ class DatabaseService {
   public initDatabase(): void {
     if (this.initialized) return;
 
-    const DB_VERSION_KEY = 'ahh_db_version_v7';
-    const hasV7 = localStorage.getItem(DB_VERSION_KEY);
+    const DB_VERSION_KEY = 'ahh_db_version_v8';
+    const hasV8 = localStorage.getItem(DB_VERSION_KEY);
 
-    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV7) {
+    if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV8) {
       setItem(STORAGE_KEYS.USERS, SEED_USERS);
     }
-    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV7) {
+    if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV8) {
       setItem(STORAGE_KEYS.SELLERS, SEED_SELLERS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.BUYERS)) {
@@ -121,40 +448,40 @@ class DatabaseService {
       setItem(STORAGE_KEYS.BUYERS, initialBuyers);
     }
 
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
       setItem(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES);
     }
     if (!localStorage.getItem(STORAGE_KEYS.LOCATIONS)) {
       setItem(STORAGE_KEYS.LOCATIONS, SEED_LOCATIONS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
       setItem(STORAGE_KEYS.SPECIES, SEED_SPECIES);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.VARIETIES)) {
       setItem(STORAGE_KEYS.VARIETIES, SEED_VARIETIES);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.LISTINGS) || getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []).length === 0) {
       setItem(STORAGE_KEYS.LISTINGS, SEED_LISTINGS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS)) {
       setItem(STORAGE_KEYS.AUDIT_LOGS, SEED_AUDIT_LOGS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.REPORTS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.REPORTS)) {
       setItem(STORAGE_KEYS.REPORTS, SEED_REPORTS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS)) {
       setItem(STORAGE_KEYS.NOTIFICATIONS, SEED_NOTIFICATIONS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.PURCHASE_REQUESTS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.PURCHASE_REQUESTS)) {
       setItem(STORAGE_KEYS.PURCHASE_REQUESTS, SEED_PURCHASE_REQUESTS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.AVAILABILITY_REQUESTS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.AVAILABILITY_REQUESTS)) {
       setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, SEED_AVAILABILITY_REQUESTS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.DEMAND_REQUESTS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.DEMAND_REQUESTS)) {
       setItem(STORAGE_KEYS.DEMAND_REQUESTS, SEED_DEMAND_REQUESTS);
     }
-    if (!hasV7 || !localStorage.getItem(STORAGE_KEYS.REQUEST_REPORTS)) {
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.REQUEST_REPORTS)) {
       setItem(STORAGE_KEYS.REQUEST_REPORTS, SEED_REQUEST_REPORTS);
     }
     if (!localStorage.getItem(STORAGE_KEYS.WISHLIST)) {
@@ -168,6 +495,21 @@ class DatabaseService {
     }
     if (!localStorage.getItem(STORAGE_KEYS.ANALYTICS_WRITE_ERRORS)) {
       setItem(STORAGE_KEYS.ANALYTICS_WRITE_ERRORS, []);
+    }
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.PROMOTION_PACKAGES)) {
+      setItem(STORAGE_KEYS.PROMOTION_PACKAGES, DEFAULT_PROMOTION_PACKAGES);
+    }
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.MONETIZATION_SETTINGS)) {
+      setItem(STORAGE_KEYS.MONETIZATION_SETTINGS, DEFAULT_MONETIZATION_SETTINGS);
+    }
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.PROMOTIONS)) {
+      setItem(STORAGE_KEYS.PROMOTIONS, SEED_PROMOTIONS);
+    }
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.REVENUE_RECORDS)) {
+      setItem(STORAGE_KEYS.REVENUE_RECORDS, SEED_REVENUE_RECORDS);
+    }
+    if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.PROMOTION_AUDITS)) {
+      setItem(STORAGE_KEYS.PROMOTION_AUDITS, SEED_PROMOTION_AUDITS);
     }
 
     localStorage.setItem(DB_VERSION_KEY, '8.0.0');
@@ -2498,6 +2840,448 @@ class DatabaseService {
     const merged = [...existing, ...snapshots];
     // Keep max 500 snapshots
     setItem(STORAGE_KEYS.OPPORTUNITY_SNAPSHOTS, merged.slice(-500));
+  }
+
+  // ================= MONETIZATION & PROMOTIONS (PHASE 8) =================
+  public getMonetizationSettings(): MonetizationSettings {
+    return getItem<MonetizationSettings>(
+      STORAGE_KEYS.MONETIZATION_SETTINGS,
+      DEFAULT_MONETIZATION_SETTINGS
+    );
+  }
+
+  public saveMonetizationSettings(
+    settings: MonetizationSettings,
+    updatedBy: string = 'Admin'
+  ): MonetizationSettings {
+    const updated: MonetizationSettings = {
+      ...settings,
+      updated_at: new Date().toISOString(),
+      updated_by: updatedBy,
+    };
+    setItem(STORAGE_KEYS.MONETIZATION_SETTINGS, updated);
+    return updated;
+  }
+
+  public getPromotionPackages(): PromotionPackage[] {
+    return getItem<PromotionPackage[]>(
+      STORAGE_KEYS.PROMOTION_PACKAGES,
+      DEFAULT_PROMOTION_PACKAGES
+    );
+  }
+
+  public savePromotionPackages(packages: PromotionPackage[]): void {
+    setItem(STORAGE_KEYS.PROMOTION_PACKAGES, packages);
+  }
+
+  public getPromotions(): PromotionRecord[] {
+    const promotions = getItem<PromotionRecord[]>(STORAGE_KEYS.PROMOTIONS, SEED_PROMOTIONS);
+    const now = new Date().toISOString();
+    let updated = false;
+
+    // Automatic expiration check for active promotions past end_at
+    const evaluated = promotions.map((p) => {
+      if (p.status === 'ACTIVE' && p.end_at && p.end_at < now) {
+        updated = true;
+        this.logPromotionAudit(
+          p.id,
+          'PROMOTION_AUTO_EXPIRED',
+          p.status,
+          'EXPIRED',
+          'System Auto-Scheduler',
+          'Promotion duration completed'
+        );
+        return {
+          ...p,
+          status: 'EXPIRED' as PromotionStatus,
+          updated_at: now,
+        };
+      }
+      return p;
+    });
+
+    if (updated) {
+      setItem(STORAGE_KEYS.PROMOTIONS, evaluated);
+    }
+    return evaluated;
+  }
+
+  public getPromotionById(id: string): PromotionRecord | undefined {
+    return this.getPromotions().find((p) => p.id === id);
+  }
+
+  public getPromotionsBySeller(sellerId: string): PromotionRecord[] {
+    return this.getPromotions().filter((p) => p.seller_id === sellerId);
+  }
+
+  public createPromotionRequest(data: {
+    seller_id: string;
+    listing_id?: string;
+    promotion_type: PromotionType;
+    placement: PromotionPlacement;
+    duration_days: number;
+    requested_amount_inr: number;
+    seller_note?: string;
+  }): PromotionRecord {
+    const promotions = this.getPromotions();
+    const seller = this.getSellerByUserId(data.seller_id);
+    const listing = data.listing_id ? this.getListingById(data.listing_id) : undefined;
+    const category = listing ? this.getCategories().find((c) => c.id === listing.category_id) : undefined;
+
+    const newId = `prm_${Date.now()}`;
+    const newPromotion: PromotionRecord = {
+      id: newId,
+      seller_id: data.seller_id,
+      seller_name: seller?.business_name || 'Hobbyist Seller',
+      seller_business_name: seller?.business_name,
+      listing_id: data.listing_id,
+      listing_title: listing?.title,
+      category_id: listing?.category_id,
+      category_name: category?.name,
+      species_name: listing?.species_id ? this.getSpeciesById(listing.species_id)?.name : undefined,
+      variety_name: listing?.variety_id ? this.getVarieties().find((v) => v.id === listing.variety_id)?.name : undefined,
+      district: seller?.district || 'Dakshina Kannada',
+      taluk: seller?.taluk || 'Mangalore',
+      promotion_type: data.promotion_type,
+      placement: data.placement,
+      duration_days: data.duration_days,
+      requested_amount_inr: data.requested_amount_inr,
+      approved_amount_inr: data.requested_amount_inr,
+      discount_inr: 0,
+      is_free_grant: data.requested_amount_inr === 0,
+      payment_status: data.requested_amount_inr === 0 ? 'NOT_REQUIRED' : 'PENDING',
+      status: 'REQUESTED',
+      priority: 5,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      seller_note: data.seller_note,
+    };
+
+    promotions.unshift(newPromotion);
+    setItem(STORAGE_KEYS.PROMOTIONS, promotions);
+
+    this.logPromotionAudit(
+      newId,
+      'PROMOTION_REQUESTED',
+      undefined,
+      'REQUESTED',
+      seller?.business_name || data.seller_id,
+      'Seller requested promotion campaign'
+    );
+
+    // Notify admins
+    this.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'SYSTEM_ALERT',
+      title: 'New Promotion Request',
+      message: `${seller?.business_name || 'A seller'} requested a ${data.promotion_type} promotion for ₹${data.requested_amount_inr}.`,
+      action_url: '/admin/monetization/requests',
+    });
+
+    return newPromotion;
+  }
+
+  public updatePromotion(
+    id: string,
+    updates: Partial<PromotionRecord>,
+    changedBy: string = 'Admin',
+    reason?: string
+  ): PromotionRecord | null {
+    const promotions = this.getPromotions();
+    const index = promotions.findIndex((p) => p.id === id);
+    if (index === -1) return null;
+
+    const old = promotions[index];
+    const updatedRecord: PromotionRecord = {
+      ...old,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+
+    promotions[index] = updatedRecord;
+    setItem(STORAGE_KEYS.PROMOTIONS, promotions);
+
+    if (updates.status && updates.status !== old.status) {
+      this.logPromotionAudit(
+        id,
+        `STATUS_CHANGED_TO_${updates.status}`,
+        old.status,
+        updates.status,
+        changedBy,
+        reason
+      );
+    }
+
+    return updatedRecord;
+  }
+
+  public approvePromotion(
+    id: string,
+    approvedAmount: number,
+    isFree: boolean,
+    adminNote: string,
+    approvedBy: string = 'Admin'
+  ): PromotionRecord | null {
+    const target = this.getPromotionById(id);
+    if (!target) return null;
+
+    const now = new Date();
+    const durationDays = target.duration_days || 7;
+    const endAt = new Date(now.getTime() + durationDays * 86400000).toISOString();
+
+    const willActivateDirectly = isFree || approvedAmount === 0 || target.payment_status === 'PAID' || target.payment_status === 'MANUAL_CONFIRMED';
+    const newStatus: PromotionStatus = willActivateDirectly ? 'ACTIVE' : 'UNDER_REVIEW';
+
+    const updated = this.updatePromotion(
+      id,
+      {
+        approved_amount_inr: approvedAmount,
+        discount_inr: isFree ? target.requested_amount_inr : Math.max(0, target.requested_amount_inr - approvedAmount),
+        is_free_grant: isFree,
+        payment_status: isFree || approvedAmount === 0 ? 'NOT_REQUIRED' : target.payment_status,
+        status: newStatus,
+        admin_notes: adminNote,
+        approved_by: approvedBy,
+        approved_at: now.toISOString(),
+        start_at: willActivateDirectly ? now.toISOString() : undefined,
+        end_at: willActivateDirectly ? endAt : undefined,
+      },
+      approvedBy,
+      isFree ? 'Approved as Free Community Grant' : `Approved with fee ₹${approvedAmount}`
+    );
+
+    if (updated) {
+      this.createNotification({
+        recipient_user_id: updated.seller_id,
+        type: 'SYSTEM_ALERT',
+        title: 'Promotion Request Approved',
+        message: isFree
+          ? `Your promotion request for "${updated.listing_title || 'Listing'}" has been approved as a Free Grant and is now active!`
+          : `Your promotion request for "${updated.listing_title || 'Listing'}" was approved for ₹${approvedAmount}. Please coordinate offline payment with Admin to activate.`,
+        action_url: '/seller/promotions',
+      });
+    }
+
+    return updated;
+  }
+
+  public recordManualPayment(
+    promotionId: string,
+    amount: number,
+    reference: string,
+    notes: string,
+    adminName: string = 'Admin'
+  ): PromotionRecord | null {
+    const promotion = this.getPromotionById(promotionId);
+    if (!promotion) return null;
+
+    const now = new Date();
+    const durationDays = promotion.duration_days || 7;
+    const endAt = new Date(now.getTime() + durationDays * 86400000).toISOString();
+
+    const updated = this.updatePromotion(
+      promotionId,
+      {
+        payment_status: 'MANUAL_CONFIRMED',
+        payment_reference: reference,
+        payment_notes: notes,
+        payment_confirmed_at: now.toISOString(),
+        payment_confirmed_by: adminName,
+        status: 'ACTIVE',
+        start_at: promotion.start_at || now.toISOString(),
+        end_at: promotion.end_at || endAt,
+      },
+      adminName,
+      `Manual payment confirmed: ₹${amount} (${reference})`
+    );
+
+    // Write to Revenue Ledger
+    this.addRevenueRecord({
+      revenue_source: 'PROMOTION',
+      promotion_id: promotionId,
+      seller_id: promotion.seller_id,
+      seller_name: promotion.seller_business_name || promotion.seller_name,
+      amount_inr: amount,
+      currency: 'INR',
+      payment_status: 'PAID',
+      payment_date: now.toISOString().split('T')[0],
+      recorded_by: adminName,
+      reference_note: reference ? `${reference} - ${notes}` : notes,
+      invoice_number: `INV-${now.getFullYear()}-${String(Date.now()).slice(-4)}`,
+    });
+
+    if (updated) {
+      this.createNotification({
+        recipient_user_id: updated.seller_id,
+        type: 'SYSTEM_ALERT',
+        title: 'Promotion Payment Confirmed',
+        message: `Your payment of ₹${amount} for "${updated.listing_title || 'Listing'}" has been confirmed. Your campaign is now ACTIVE!`,
+        action_url: '/seller/promotions',
+      });
+    }
+
+    return updated;
+  }
+
+  public pausePromotion(id: string, reason: string, adminName: string = 'Admin'): PromotionRecord | null {
+    return this.updatePromotion(id, { status: 'PAUSED', paused_reason: reason }, adminName, `Paused: ${reason}`);
+  }
+
+  public resumePromotion(id: string, adminName: string = 'Admin'): PromotionRecord | null {
+    return this.updatePromotion(id, { status: 'ACTIVE', paused_reason: undefined }, adminName, 'Resumed campaign');
+  }
+
+  public expirePromotion(id: string, adminName: string = 'Admin'): PromotionRecord | null {
+    return this.updatePromotion(id, { status: 'EXPIRED' }, adminName, 'Manually expired campaign');
+  }
+
+  public cancelPromotion(id: string, reason: string, adminName: string = 'Admin'): PromotionRecord | null {
+    return this.updatePromotion(id, { status: 'CANCELLED', cancellation_reason: reason }, adminName, `Cancelled: ${reason}`);
+  }
+
+  public refundPromotion(id: string, amount: number, reason: string, adminName: string = 'Admin'): PromotionRecord | null {
+    const promotion = this.getPromotionById(id);
+    if (!promotion) return null;
+
+    const updated = this.updatePromotion(
+      id,
+      {
+        payment_status: 'REFUNDED',
+        status: 'CANCELLED',
+        refund_amount_inr: amount,
+        refund_reason: reason,
+      },
+      adminName,
+      `Refunded ₹${amount}: ${reason}`
+    );
+
+    // Record negative ledger entry for refund
+    this.addRevenueRecord({
+      revenue_source: 'PROMOTION',
+      promotion_id: id,
+      seller_id: promotion.seller_id,
+      seller_name: promotion.seller_business_name || promotion.seller_name,
+      amount_inr: -Math.abs(amount),
+      currency: 'INR',
+      payment_status: 'REFUNDED',
+      payment_date: new Date().toISOString().split('T')[0],
+      recorded_by: adminName,
+      reference_note: `Refund: ${reason}`,
+      invoice_number: `REF-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+    });
+
+    return updated;
+  }
+
+  // Retrieve active moderated promotions for marketplace public slots
+  public getActivePromotionsByPlacement(
+    placement: PromotionPlacement,
+    categoryId?: string,
+    taluk?: string
+  ): PromotionRecord[] {
+    const settings = this.getMonetizationSettings();
+    if (!settings.sponsored_listings_enabled && !settings.seller_promotions_enabled) {
+      return [];
+    }
+
+    const all = this.getPromotions();
+    const approvedListings = this.getApprovedPublicListings();
+    const approvedListingIds = new Set(approvedListings.map((l) => l.id));
+    const approvedSellers = this.getApprovedSellers();
+    const approvedSellerIds = new Set(approvedSellers.map((s) => s.user_id));
+
+    return all.filter((p) => {
+      if (p.status !== 'ACTIVE') return false;
+      if (p.placement !== placement && p.placement !== 'HOMEPAGE') return false;
+
+      // Ensure seller is approved
+      if (!approvedSellerIds.has(p.seller_id)) return false;
+
+      // If listing promotion, ensure listing is active, approved, and in stock
+      if (p.listing_id) {
+        if (!approvedListingIds.has(p.listing_id)) return false;
+        const listing = approvedListings.find((l) => l.id === p.listing_id);
+        if (!listing || listing.stock_quantity <= 0 || listing.status === 'OUT_OF_STOCK') {
+          return false;
+        }
+      }
+
+      // Category matching if specified
+      if (categoryId && categoryId !== 'ALL' && p.category_id && p.category_id !== categoryId) {
+        return false;
+      }
+
+      // Location matching if specified
+      if (taluk && taluk !== 'ALL' && p.taluk && p.taluk.toLowerCase() !== taluk.toLowerCase()) {
+        return false;
+      }
+
+      return true;
+    }).sort((a, b) => (a.priority || 5) - (b.priority || 5));
+  }
+
+  // ================= REVENUE LEDGER =================
+  public getRevenueRecords(): RevenueRecord[] {
+    return getItem<RevenueRecord[]>(STORAGE_KEYS.REVENUE_RECORDS, SEED_REVENUE_RECORDS);
+  }
+
+  public addRevenueRecord(data: Omit<RevenueRecord, 'id' | 'recorded_at'>): RevenueRecord {
+    const records = this.getRevenueRecords();
+    const newRecord: RevenueRecord = {
+      ...data,
+      id: `rev_${Date.now()}`,
+      recorded_at: new Date().toISOString(),
+    };
+    records.unshift(newRecord);
+    setItem(STORAGE_KEYS.REVENUE_RECORDS, records);
+    return newRecord;
+  }
+
+  // ================= PROMOTION AUDIT LOGS =================
+  public getPromotionAudits(): PromotionAuditLog[] {
+    return getItem<PromotionAuditLog[]>(STORAGE_KEYS.PROMOTION_AUDITS, SEED_PROMOTION_AUDITS);
+  }
+
+  public logPromotionAudit(
+    promotionId: string,
+    action: string,
+    oldStatus: PromotionStatus | undefined,
+    newStatus: PromotionStatus | undefined,
+    changedBy: string,
+    reason?: string
+  ): void {
+    const audits = this.getPromotionAudits();
+    const newAudit: PromotionAuditLog = {
+      id: `paud_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      promotion_id: promotionId,
+      action,
+      old_status: oldStatus,
+      new_status: newStatus,
+      changed_by: changedBy,
+      timestamp: new Date().toISOString(),
+      reason,
+    };
+    audits.unshift(newAudit);
+    setItem(STORAGE_KEYS.PROMOTION_AUDITS, audits.slice(0, 500));
+  }
+
+  // ================= PROMOTION FEEDBACK =================
+  public getPromotionFeedback(): SellerPromotionFeedback[] {
+    return getItem<SellerPromotionFeedback[]>(STORAGE_KEYS.SELLER_PROMOTION_FEEDBACK, []);
+  }
+
+  public savePromotionFeedback(
+    feedback: Omit<SellerPromotionFeedback, 'id' | 'submitted_at'>
+  ): SellerPromotionFeedback {
+    const all = this.getPromotionFeedback();
+    const newFb: SellerPromotionFeedback = {
+      ...feedback,
+      id: `pfb_${Date.now()}`,
+      submitted_at: new Date().toISOString(),
+    };
+    all.unshift(newFb);
+    setItem(STORAGE_KEYS.SELLER_PROMOTION_FEEDBACK, all);
+    return newFb;
   }
 
   // Reset database to seed

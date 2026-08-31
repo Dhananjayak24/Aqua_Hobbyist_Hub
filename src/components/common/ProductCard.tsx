@@ -13,12 +13,17 @@ import {
   Flame,
 } from 'lucide-react';
 
+import { analyticsService } from '../../services/analyticsService';
+
 interface ProductCardProps {
   listing: Listing;
   distanceKm?: number;
   sellerName?: string;
   sellerVerified?: boolean;
   compact?: boolean;
+  isSponsored?: boolean;
+  promotionId?: string;
+  sponsoredPlacement?: string;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -27,6 +32,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   sellerName = 'Verified Breeder',
   sellerVerified = true,
   compact = false,
+  isSponsored = false,
+  promotionId,
+  sponsoredPlacement = 'MARKETPLACE',
 }) => {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { addToCart } = useCart();
@@ -61,10 +69,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }
   };
 
+  const handleCardClick = () => {
+    if (isSponsored && promotionId) {
+      analyticsService.trackPromotionClick(
+        promotionId,
+        listing.id,
+        listing.seller_id,
+        sponsoredPlacement
+      );
+    }
+  };
+
   return (
     <Link
       to={`/product/${listing.id}`}
-      className={`group relative rounded-2xl sm:rounded-3xl glass-panel border border-ocean-700/80 hover:border-cyanGlow/60 transition-all duration-300 transform hover:-translate-y-1.5 flex flex-col justify-between overflow-hidden shadow-xl hover:shadow-2xl hover:shadow-cyan-950/40 select-none ${
+      onClick={handleCardClick}
+      className={`group relative rounded-2xl sm:rounded-3xl glass-panel ${
+        isSponsored
+          ? 'border-amber-500/50 hover:border-amber-400 bg-ocean-950/90 shadow-glow-amber/20'
+          : 'border-ocean-700/80 hover:border-cyanGlow/60'
+      } transition-all duration-300 transform hover:-translate-y-1.5 flex flex-col justify-between overflow-hidden shadow-xl hover:shadow-2xl hover:shadow-cyan-950/40 select-none ${
         compact ? 'p-0' : ''
       }`}
     >
@@ -78,9 +102,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-t from-ocean-950/90 via-ocean-950/20 to-transparent" />
 
-        {/* Top Badges (Boosted / Discount / Stock) */}
+        {/* Top Badges (Sponsored / Boosted / Discount / Stock) */}
         <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
-          {listing.is_boosted && (
+          {isSponsored && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-ocean-950 shadow-md border border-amber-300/40 backdrop-blur-md">
+              <Sparkles className="w-3 h-3 fill-current" />
+              <span>Sponsored</span>
+            </span>
+          )}
+
+          {listing.is_boosted && !isSponsored && (
             <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/90 text-ocean-950 shadow-md backdrop-blur-md">
               <Sparkles className="w-3 h-3 fill-current" />
               <span>Boosted</span>

@@ -63,6 +63,15 @@ export type AnalyticsEventType =
   | 'STOCK_UPDATED'
   | 'LISTING_DEACTIVATED'
 
+  // Monetization & Sponsored Placements (Phase 8)
+  | 'PROMOTION_IMPRESSION'
+  | 'PROMOTION_CLICK'
+  | 'PROMOTION_DETAIL_VIEW'
+  | 'PROMOTION_CONTACT_CLICK'
+  | 'PROMOTION_WHATSAPP_CLICK'
+  | 'PROMOTION_BUY_NOW'
+  | 'PROMOTION_PURCHASE_REQUEST'
+
   // Backward Compatibility
   | 'BUY_NOW'
   | 'SELLER_CONTACT'
@@ -166,6 +175,12 @@ export interface AnalyticsEvent {
     min?: number;
     max?: number;
   };
+
+  // Monetization & Sponsored Placements
+  promotion_id?: string;
+  placement?: string;
+  event_source?: 'ORGANIC' | 'SPONSORED' | 'DIRECT' | 'REFERRAL' | 'UNKNOWN';
+  attribution_type?: string;
 
   // Safe Size-Limited Metadata
   source?: string;

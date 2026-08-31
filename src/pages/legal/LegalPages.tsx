@@ -160,7 +160,58 @@ export const ReportListingPage: React.FC = () => (
     subtitle="Help maintain a safe and ethical aquatic community"
   >
     <p>
-      If you observe fraudulent listings, mistreated livestock, restricted species trade, or spam accounts, please report directly to the platform moderation team at <span className="font-mono text-cyanGlow">support@aquakudla.com</span>.
+      If you observe fraudulent listings, mistreated livestock, restricted species trade, or spam accounts, please report directly to the platform moderation team at <span className="font-mono text-cyanGlow">support@aquakudla.in</span>.
+    </p>
+  </LegalLayout>
+);
+
+export const PromotionTermsPage: React.FC = () => (
+  <LegalLayout
+    title="Seller Promotion & Visibility Terms"
+    subtitle="Terms governing paid listing boosts, featured breeder spots, and visibility packages"
+    badge="Commercial Policy"
+  >
+    <h3 className="text-base font-bold text-white">1. Voluntary Nature of Promotions</h3>
+    <p>
+      Standard marketplace listings, search presence, and direct buyer inquiries remain 100% free for all registered breeders in Dakshina Kannada and Udupi. Promotion packages are completely voluntary visibility enhancements.
+    </p>
+
+    <h3 className="text-base font-bold text-white">2. Moderation & Editorial Quality Standards</h3>
+    <p>
+      All promoted listings must comply with standard catalog rules. A paid campaign does not exempt any listing from health, pricing, or species restriction moderation. If a promoted listing goes out of stock or is suspended, its promotion campaign is automatically paused until resolved.
+    </p>
+
+    <h3 className="text-base font-bold text-white">3. Clear Consumer Disclosure</h3>
+    <p>
+      Every boosted or featured listing is distinctly marked with visible "Sponsored" or "Featured" badges to maintain complete transparency with buyers.
+    </p>
+
+    <h3 className="text-base font-bold text-white">4. Offline Pilot Payments & Refund Policy</h3>
+    <p>
+      During the initial platform rollout, promotion fees are verified manually via UPI or cash with platform administration. If a seller experiences an operational issue (e.g. batch mortality before campaign launch), pro-rata credit or refund may be requested from the administration team.
+    </p>
+  </LegalLayout>
+);
+
+export const AdvertisingDisclosurePage: React.FC = () => (
+  <LegalLayout
+    title="Public Advertising Disclosure"
+    subtitle="Transparency on advertising networks, Google AdSense, and affiliate relationships"
+    badge="Public Disclosure"
+  >
+    <h3 className="text-base font-bold text-white">1. Third-Party Advertising & AdSense</h3>
+    <p>
+      Aqua Hobbyists Kudla may display third-party advertisements via Google AdSense and accredited regional aquatic sponsors to sustain platform operational costs and development.
+    </p>
+
+    <h3 className="text-base font-bold text-white">2. No Deceptive Content</h3>
+    <p>
+      All third-party ads are strictly segregated from organic breeder listings and labeled with clear "Advertisement" disclosures. We do not engage in fake buttons, pop-under traps, or deceptive click incentives.
+    </p>
+
+    <h3 className="text-base font-bold text-white">3. Separation of Editorial Demand & Market Analytics</h3>
+    <p>
+      Commercial sponsorships and external ads are strictly segregated from our algorithmic Market Intelligence demand metrics. Paid traffic does not alter organic popularity ranks or community opportunity scores.
     </p>
   </LegalLayout>
 );

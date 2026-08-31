@@ -3,11 +3,14 @@ import { HeroSection } from '../components/home/HeroSection';
 import { CategoryGrid } from '../components/home/CategoryGrid';
 import { NearbyMarketplaceSection } from '../components/home/NearbyMarketplaceSection';
 import { HotDealsSection } from '../components/home/HotDealsSection';
+import { SponsoredListingsSection } from '../components/home/SponsoredListingsSection';
 import { FeaturedFish } from '../components/home/FeaturedFish';
 import { CategoryShowcaseRow } from '../components/home/CategoryShowcaseRow';
 import { NewArrivalsSection } from '../components/home/NewArrivalsSection';
+import { FeaturedSellersSection } from '../components/home/FeaturedSellersSection';
 import { LocalSellers } from '../components/home/LocalSellers';
 import { WhyJoinSection } from '../components/home/WhyJoinSection';
+import { AdSenseSlot } from '../components/common/AdSenseSlot';
 import { analyticsService } from '../services/analyticsService';
 
 export const HomePage: React.FC = () => {
@@ -16,23 +19,29 @@ export const HomePage: React.FC = () => {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* 1. Hero & Quick Search */}
       <HeroSection />
 
       {/* 2. Category Shortcuts */}
       <CategoryGrid />
 
-      {/* 3. Available Near You (Distance Radius Discovery) */}
+      {/* 3. Sponsored / Featured from Local Sellers (Phase 8) */}
+      <SponsoredListingsSection />
+
+      {/* 4. Available Near You (Distance Radius Discovery) */}
       <NearbyMarketplaceSection />
 
-      {/* 4. Hot Deals & Discounts */}
+      {/* 5. Google AdSense Banner (Configurable) */}
+      <AdSenseSlot slotType="HOMEPAGE_BANNER" className="max-w-7xl mx-auto px-4" />
+
+      {/* 6. Hot Deals & Discounts */}
       <HotDealsSection />
 
-      {/* 5. Popular Species Catalog */}
+      {/* 7. Popular Species Catalog */}
       <FeaturedFish />
 
-      {/* 6. Category Showcases */}
+      {/* 8. Category Showcases */}
       <CategoryShowcaseRow
         categoryId="cat_accessories"
         categorySlug="accessories"
@@ -65,14 +74,18 @@ export const HomePage: React.FC = () => {
         subtitle="Professional tank cleaning, aquascaping, water parameter testing & routine maintenance"
       />
 
-      {/* 7. New Arrivals */}
+      {/* 9. Featured Breeders & Farms (Phase 8) */}
+      <FeaturedSellersSection />
+
+      {/* 10. New Arrivals */}
       <NewArrivalsSection />
 
-      {/* 8. Verified Local Sellers */}
+      {/* 11. Verified Local Sellers */}
       <LocalSellers />
 
-      {/* 9. Community & Seller CTA */}
+      {/* 12. Community & Seller CTA */}
       <WhyJoinSection />
     </div>
   );
 };
+

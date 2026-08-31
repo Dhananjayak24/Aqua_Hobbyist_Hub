@@ -761,6 +761,102 @@ class AnalyticsService {
       },
     });
   }
+
+  // ================= MONETIZATION & SPONSORED TELEMETRY (PHASE 8) =================
+  public trackPromotionImpression(
+    promotionId: string,
+    listingId?: string,
+    sellerId?: string,
+    placement: string = 'HOMEPAGE',
+    metadata?: Record<string, any>
+  ): void {
+    this.track('PROMOTION_IMPRESSION', {
+      listingId,
+      sellerId,
+      metadata: {
+        ...metadata,
+        promotion_id: promotionId,
+        placement,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
+
+  public trackPromotionClick(
+    promotionId: string,
+    listingId?: string,
+    sellerId?: string,
+    placement: string = 'HOMEPAGE',
+    metadata?: Record<string, any>
+  ): void {
+    this.track('PROMOTION_CLICK', {
+      listingId,
+      sellerId,
+      metadata: {
+        ...metadata,
+        promotion_id: promotionId,
+        placement,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
+
+  public trackPromotionDetailView(promotionId: string, listingId: string, sellerId?: string): void {
+    this.track('PROMOTION_DETAIL_VIEW', {
+      listingId,
+      sellerId,
+      metadata: {
+        promotion_id: promotionId,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
+
+  public trackPromotionContactClick(
+    promotionId: string,
+    listingId?: string,
+    sellerId?: string,
+    channel: 'WHATSAPP' | 'PHONE' = 'WHATSAPP'
+  ): void {
+    const eventName = channel === 'WHATSAPP' ? 'PROMOTION_WHATSAPP_CLICK' : 'PROMOTION_CONTACT_CLICK';
+    this.track(eventName, {
+      listingId,
+      sellerId,
+      metadata: {
+        promotion_id: promotionId,
+        channel,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
+
+  public trackPromotionBuyNow(promotionId: string, listingId: string, sellerId?: string): void {
+    this.track('PROMOTION_BUY_NOW', {
+      listingId,
+      sellerId,
+      metadata: {
+        promotion_id: promotionId,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
+
+  public trackPromotionPurchaseRequest(
+    promotionId: string,
+    purchaseRequestId: string,
+    listingId: string,
+    sellerId?: string
+  ): void {
+    this.track('PROMOTION_PURCHASE_REQUEST', {
+      purchaseRequestId,
+      listingId,
+      sellerId,
+      metadata: {
+        promotion_id: promotionId,
+        event_source: 'SPONSORED',
+      },
+    });
+  }
 }
 
 export const analyticsService = new AnalyticsService();

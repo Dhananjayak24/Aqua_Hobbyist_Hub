@@ -24,6 +24,7 @@ import {
   Activity,
   TrendingUp,
   Sparkles,
+  Coins,
 } from 'lucide-react';
 
 export const AdminNav: React.FC = () => {
@@ -33,9 +34,10 @@ export const AdminNav: React.FC = () => {
 
   const navItems = [
     { label: 'Overview', path: '/admin/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-    { label: 'Opportunity Engine', path: '/admin/opportunities', icon: <Sparkles className="w-4 h-4 text-amber-400" /> },
-    { label: 'Market Intelligence', path: '/admin/market-intelligence', icon: <TrendingUp className="w-4 h-4 text-cyanGlow" /> },
-    { label: 'Analytics Health', path: '/admin/analytics/health', icon: <Activity className="w-4 h-4 text-emerald-400" /> },
+    { label: 'Monetization & Ads', path: '/admin/monetization', icon: <Coins className="w-4 h-4 text-amber-400" /> },
+    { label: 'Opportunity Engine', path: '/admin/opportunities', icon: <Sparkles className="w-4 h-4 text-cyanGlow" /> },
+    { label: 'Market Intelligence', path: '/admin/market-intelligence', icon: <TrendingUp className="w-4 h-4 text-emerald-400" /> },
+    { label: 'Analytics Health', path: '/admin/analytics/health', icon: <Activity className="w-4 h-4 text-slate-300" /> },
     { label: 'Event Explorer', path: '/admin/analytics/events', icon: <Layers className="w-4 h-4 text-slate-400" /> },
     { label: 'Purchase Requests', path: '/admin/purchase-requests', icon: <Inbox className="w-4 h-4 text-cyanGlow" /> },
     { label: 'Demand Radar', path: '/admin/demand-requests', icon: <Radar className="w-4 h-4 text-emerald-400" /> },
