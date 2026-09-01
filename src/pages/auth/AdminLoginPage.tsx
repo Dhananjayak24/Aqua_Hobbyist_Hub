@@ -9,8 +9,9 @@ export const AdminLoginPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('admin@aquakudla.com');
-  const [password, setPassword] = useState('admin123');
+  const isDev = Boolean((import.meta as any).env?.DEV);
+  const [email, setEmail] = useState(isDev ? 'admin@aquakudla.com' : '');
+  const [password, setPassword] = useState(isDev ? 'admin123' : '');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -103,14 +104,16 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           {/* Dev credentials pill */}
-          <div className="p-3 rounded-xl bg-ocean-950/90 border border-ocean-700/80 text-[11px] text-slate-400 space-y-1">
-            <div className="flex items-center gap-1.5 text-cyanGlow font-semibold">
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>Initial Seed Admin Credentials:</span>
+          {isDev && (
+            <div className="p-3 rounded-xl bg-ocean-950/90 border border-ocean-700/80 text-[11px] text-slate-400 space-y-1">
+              <div className="flex items-center gap-1.5 text-cyanGlow font-semibold">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Development Seed Admin Credentials:</span>
+              </div>
+              <p>Email: <span className="font-mono text-slate-200">admin@aquakudla.com</span></p>
+              <p>Password: <span className="font-mono text-slate-200">admin123</span></p>
             </div>
-            <p>Email: <span className="font-mono text-slate-200">admin@aquakudla.com</span></p>
-            <p>Password: <span className="font-mono text-slate-200">admin123</span></p>
-          </div>
+          )}
 
           <button
             type="submit"

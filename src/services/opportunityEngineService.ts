@@ -94,40 +94,44 @@ class OpportunityEngineService {
   }
 
   // ================= 1. RECOMPUTE & RETRIEVE ALL OPPORTUNITIES =================
-  public getAllOpportunities(filter: OpportunityFilter): OpportunityRecord[] {
+  public getAllOpportunities(filter?: Partial<OpportunityFilter>): OpportunityRecord[] {
     const weights = this.getSettings();
     const records: OpportunityRecord[] = [];
+    const activeFilter: OpportunityFilter = {
+      dateRange: 'LAST_30_DAYS',
+      ...filter,
+    };
 
     // 1. Variety Opportunities (Fish morphs × Location)
-    const varietyOpps = this.computeVarietyOpportunities(filter, weights);
+    const varietyOpps = this.computeVarietyOpportunities(activeFilter, weights);
     records.push(...varietyOpps);
 
     // 2. Product Opportunities (General categories & products)
-    const productOpps = this.computeProductOpportunities(filter, weights);
+    const productOpps = this.computeProductOpportunities(activeFilter, weights);
     records.push(...productOpps);
 
     // 3. Location Opportunities (Taluks & regional hubs)
-    const locationOpps = this.computeLocationOpportunities(filter, weights);
+    const locationOpps = this.computeLocationOpportunities(activeFilter, weights);
     records.push(...locationOpps);
 
     // 4. Price Opportunities (Budget mismatches & price bands)
-    const priceOpps = this.computePriceOpportunities(filter, weights);
+    const priceOpps = this.computePriceOpportunities(activeFilter, weights);
     records.push(...priceOpps);
 
     // 5. Food Brand Opportunities
-    const foodOpps = this.computeFoodOpportunities(filter, weights);
+    const foodOpps = this.computeFoodOpportunities(activeFilter, weights);
     records.push(...foodOpps);
 
     // 6. Service Provider Opportunities
-    const serviceOpps = this.computeServiceOpportunities(filter, weights);
+    const serviceOpps = this.computeServiceOpportunities(activeFilter, weights);
     records.push(...serviceOpps);
 
     // 7. Supply Gap Matrix Opportunities
-    const supplyGapOpps = this.computeSupplyGapOpportunities(filter, weights);
+    const supplyGapOpps = this.computeSupplyGapOpportunities(activeFilter, weights);
     records.push(...supplyGapOpps);
 
     // 8. Emerging Trend Opportunities
-    const trendOpps = this.computeTrendOpportunities(filter, weights);
+    const trendOpps = this.computeTrendOpportunities(activeFilter, weights);
     records.push(...trendOpps);
 
     // Sync status and notes from stored user overrides if available
@@ -136,16 +140,20 @@ class OpportunityEngineService {
 
     const merged = records.map((r) => {
       const saved = overrideMap.get(r.id);
+      const recordWithTitle: OpportunityRecord = {
+        ...r,
+        title: r.title || r.entity_name,
+      };
       if (saved) {
         return {
-          ...r,
+          ...recordWithTitle,
           status: saved.status,
           is_watched: saved.is_watched,
           admin_notes: saved.admin_notes,
           validation_record: saved.validation_record,
         };
       }
-      return r;
+      return recordWithTitle;
     });
 
     // Save combined records for snapshot reference
@@ -170,7 +178,7 @@ class OpportunityEngineService {
     dbService.saveOpportunitySnapshots(snapshots);
 
     // Filter by criteria
-    return this.applyFilters(merged, filter);
+    return this.applyFilters(merged, activeFilter);
   }
 
   // ================= 2. VARIETY × LOCATION OPPORTUNITIES =================

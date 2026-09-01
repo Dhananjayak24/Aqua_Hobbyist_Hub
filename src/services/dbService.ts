@@ -1974,6 +1974,55 @@ class DatabaseService {
     );
   }
 
+  // ================= STORAGE PRUNING & OPTIMIZATION =================
+  public pruneAnalyticsEvents(keepRecent: number = 2000): { prunedCount: number; remainingCount: number } {
+    const events = this.getAllAnalyticsEventsRaw();
+    if (events.length <= keepRecent) {
+      return { prunedCount: 0, remainingCount: events.length };
+    }
+    const initial = events.length;
+    // Keep most recent events
+    const pruned = events.slice(events.length - keepRecent);
+    setItem(STORAGE_KEYS.ANALYTICS_EVENTS, pruned);
+    return { prunedCount: initial - pruned.length, remainingCount: pruned.length };
+  }
+
+  public pruneOldNotifications(keepRecent: number = 200): void {
+    const notifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    if (notifs.length > keepRecent) {
+      setItem(STORAGE_KEYS.NOTIFICATIONS, notifs.slice(0, keepRecent));
+    }
+  }
+
+  public pruneOldAuditLogs(keepRecent: number = 500): void {
+    const logs = getItem<AuditLog[]>(STORAGE_KEYS.AUDIT_LOGS, []);
+    if (logs.length > keepRecent) {
+      setItem(STORAGE_KEYS.AUDIT_LOGS, logs.slice(0, keepRecent));
+    }
+  }
+
+  public getStorageUsageSummary(): { totalBytes: number; totalKb: number; keyBreakdown: Record<string, number> } {
+    let totalBytes = 0;
+    const keyBreakdown: Record<string, number> = {};
+
+    try {
+      for (const [name, key] of Object.entries(STORAGE_KEYS)) {
+        const item = localStorage.getItem(key);
+        const bytes = item ? item.length * 2 : 0; // UTF-16 approx 2 bytes per char
+        keyBreakdown[name] = Math.round(bytes / 1024);
+        totalBytes += bytes;
+      }
+    } catch {
+      // ignore
+    }
+
+    return {
+      totalBytes,
+      totalKb: Math.round(totalBytes / 1024),
+      keyBreakdown,
+    };
+  }
+
   public getAnalyticsHealthReport(): AnalyticsHealthReport {
     const events = this.getAllAnalyticsEventsRaw();
     const writeErrors = this.getAnalyticsWriteErrors();

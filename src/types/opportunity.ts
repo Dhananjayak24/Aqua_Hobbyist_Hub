@@ -112,6 +112,7 @@ export interface OpportunityRecord {
   entity_type: 'SPECIES' | 'VARIETY' | 'PRODUCT' | 'LOCATION' | 'FOOD_BRAND' | 'SERVICE' | 'PRICE_TIER' | 'SEARCH_TERM';
   entity_id: string;
   entity_name: string;
+  title?: string; // Optional title alias for display & testing convenience
   district?: string;
   taluk?: string;
   locality?: string;

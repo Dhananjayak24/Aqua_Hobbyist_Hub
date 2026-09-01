@@ -154,6 +154,7 @@ export const SearchPage: React.FC = () => {
               <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-cyanGlow" />
               <input
                 type="text"
+                aria-label="Search query"
                 placeholder="What are you looking for? (e.g. Guppy, Blue Moscow, Betta, Tank cleaning, Canister filter)..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

@@ -126,6 +126,7 @@ export const Navbar: React.FC = () => {
             <Search className="w-4 h-4 text-cyanGlow absolute left-3 pointer-events-none" />
             <input
               type="text"
+              aria-label="Search marketplace products, species and services"
               placeholder="Search Guppies, Bettas, Plants, Gear..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

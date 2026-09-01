@@ -111,6 +111,7 @@ export const HeroSection: React.FC = () => {
               <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-cyanGlow" />
               <input
                 type="text"
+                aria-label="Search Guppies, Bettas, Plants, Fish Food, Tank Maintenance in Mangalore & Udupi"
                 placeholder="Search Guppies, Bettas, Plants, Fish Food, Tank Maintenance in Mangalore & Udupi..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

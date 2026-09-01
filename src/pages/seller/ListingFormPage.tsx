@@ -183,8 +183,40 @@ export const ListingFormPage: React.FC = () => {
       return;
     }
 
-    if (!sellingPrice || Number(sellingPrice) <= 0) {
-      showToast({ type: 'error', title: 'Price Required', message: 'Please enter a valid selling price.' });
+    if (!description.trim()) {
+      showToast({ type: 'error', title: 'Description Required', message: 'Please provide a product description.' });
+      setCurrentStep(2);
+      return;
+    }
+
+    const sPrice = Number(sellingPrice);
+    if (!sellingPrice || isNaN(sPrice) || sPrice <= 0) {
+      showToast({ type: 'error', title: 'Invalid Selling Price', message: 'Please enter a valid positive selling price.' });
+      setCurrentStep(3);
+      return;
+    }
+
+    if (originalPrice.trim()) {
+      const oPrice = Number(originalPrice);
+      if (isNaN(oPrice) || oPrice <= 0) {
+        showToast({ type: 'error', title: 'Invalid Original Price', message: 'Original price must be a positive number.' });
+        setCurrentStep(3);
+        return;
+      }
+      if (oPrice < sPrice) {
+        showToast({
+          type: 'error',
+          title: 'Pricing Conflict',
+          message: `Original price (₹${oPrice}) cannot be lower than the selling price (₹${sPrice}).`,
+        });
+        setCurrentStep(3);
+        return;
+      }
+    }
+
+    const stock = Number(stockQuantity);
+    if (stockQuantity.trim() && (isNaN(stock) || stock < 0)) {
+      showToast({ type: 'error', title: 'Invalid Stock', message: 'Stock quantity cannot be a negative number.' });
       setCurrentStep(3);
       return;
     }

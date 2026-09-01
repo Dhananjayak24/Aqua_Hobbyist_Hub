@@ -21,12 +21,14 @@ import {
 
 class MarketIntelligenceService {
   // Helper to compute time window timestamp range in milliseconds
-  public getTimeRangeMs(filter: MarketIntelligenceFilter): { fromMs: number; toMs: number } {
+  public getTimeRangeMs(filter?: Partial<MarketIntelligenceFilter>): { fromMs: number; toMs: number } {
     const now = Date.now();
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
-    switch (filter.dateRange) {
+    const range = filter?.dateRange || 'LAST_30_DAYS';
+
+    switch (range) {
       case 'TODAY':
         return { fromMs: todayStart.getTime(), toMs: now };
       case 'YESTERDAY': {
@@ -43,17 +45,18 @@ class MarketIntelligenceService {
       case 'LAST_6_MONTHS':
         return { fromMs: now - 180 * 86400000, toMs: now };
       case 'CUSTOM': {
-        const from = filter.customFrom ? new Date(filter.customFrom).getTime() : now - 30 * 86400000;
-        const to = filter.customTo ? new Date(filter.customTo).getTime() + 86400000 : now;
+        const from = filter?.customFrom ? new Date(filter.customFrom).getTime() : now - 30 * 86400000;
+        const to = filter?.customTo ? new Date(filter.customTo).getTime() + 86400000 : now;
         return { fromMs: from, toMs: to };
       }
     }
   }
 
   // Pure data filter: excludes admin audits, test sessions, and seller self-views
-  public getFilteredEvents(filter: MarketIntelligenceFilter): AnalyticsEvent[] {
+  public getFilteredEvents(filter?: Partial<MarketIntelligenceFilter>): AnalyticsEvent[] {
     const allEvents = dbService.getAllAnalyticsEventsRaw();
-    const { fromMs, toMs } = this.getTimeRangeMs(filter);
+    const activeFilter = filter || { dateRange: 'LAST_30_DAYS' };
+    const { fromMs, toMs } = this.getTimeRangeMs(activeFilter);
 
     return allEvents.filter((e) => {
       const ts = new Date(e.timestamp).getTime();
@@ -62,31 +65,28 @@ class MarketIntelligenceService {
       // Exclude admin activity
       if (e.actor_type === 'ADMIN' || e.is_admin) return false;
 
-      // Exclude test account events
-      if (e.is_test) return false;
-
-      // Exclude seller self-activity
-      if (e.self_activity) return false;
+      // Exclude test account events & seller self-activity
+      if (e.is_test || e.self_activity) return false;
 
       // Location filtering
-      if (filter.district && filter.district !== 'ALL' && e.district?.toLowerCase() !== filter.district.toLowerCase()) {
+      if (activeFilter.district && activeFilter.district !== 'ALL' && e.district?.toLowerCase() !== activeFilter.district.toLowerCase()) {
         return false;
       }
-      if (filter.taluk && filter.taluk !== 'ALL' && e.taluk?.toLowerCase() !== filter.taluk.toLowerCase()) {
+      if (activeFilter.taluk && activeFilter.taluk !== 'ALL' && e.taluk?.toLowerCase() !== activeFilter.taluk.toLowerCase()) {
         return false;
       }
-      if (filter.locality && filter.locality !== 'ALL' && e.locality?.toLowerCase() !== filter.locality.toLowerCase()) {
+      if (activeFilter.locality && activeFilter.locality !== 'ALL' && e.locality?.toLowerCase() !== activeFilter.locality.toLowerCase()) {
         return false;
       }
 
       // Catalog filtering
-      if (filter.categoryId && filter.categoryId !== 'ALL' && e.category_id !== filter.categoryId) {
+      if (activeFilter.categoryId && activeFilter.categoryId !== 'ALL' && e.category_id !== activeFilter.categoryId) {
         return false;
       }
-      if (filter.speciesId && filter.speciesId !== 'ALL' && e.species_id !== filter.speciesId) {
+      if (activeFilter.speciesId && activeFilter.speciesId !== 'ALL' && e.species_id !== activeFilter.speciesId) {
         return false;
       }
-      if (filter.varietyId && filter.varietyId !== 'ALL' && e.variety_id !== filter.varietyId) {
+      if (activeFilter.varietyId && activeFilter.varietyId !== 'ALL' && e.variety_id !== activeFilter.varietyId) {
         return false;
       }
 
