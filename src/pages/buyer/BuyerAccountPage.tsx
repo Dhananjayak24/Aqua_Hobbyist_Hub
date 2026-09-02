@@ -93,9 +93,11 @@ export const BuyerAccountPage: React.FC = () => {
 
     showToast({
       type: 'success',
-      title: 'Profile Updated',
-      message: 'Your account preferences have been saved.',
+      title: 'Preferences Saved',
+      message: 'Your account preferences and default location have been saved.',
     });
+
+    navigate('/', { replace: true });
   };
 
   const handleLogout = () => {
@@ -304,14 +306,20 @@ export const BuyerAccountPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-4 flex justify-end">
+          <div className="pt-4 flex items-center justify-end gap-3">
+            <Link
+              to="/"
+              className="px-4 py-2.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 text-slate-300 text-xs font-semibold border border-ocean-700 transition-colors"
+            >
+              Back to Storefront
+            </Link>
             <button
               type="submit"
               disabled={isSaving}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-1.5 transition-all hover:scale-105"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-1.5 transition-all hover:scale-105 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>{isSaving ? 'Saving...' : 'Save Settings'}</span>
+              <span>{isSaving ? 'Saving...' : 'Save & Return to Storefront'}</span>
             </button>
           </div>
         </form>

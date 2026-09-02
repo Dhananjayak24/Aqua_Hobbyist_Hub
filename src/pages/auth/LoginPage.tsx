@@ -73,7 +73,7 @@ export const LoginPage: React.FC = () => {
       } else if (res.user.role === 'SELLER') {
         navigate('/seller/dashboard', { replace: true });
       } else {
-        navigate('/account', { replace: true });
+        navigate('/', { replace: true });
       }
     } else {
       setErrorMsg(res.error || 'Invalid credentials. Please check your mobile/email and password.');
@@ -214,24 +214,14 @@ export const LoginPage: React.FC = () => {
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>Quick Test Demo Logins:</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIdentifier('7795271948');
-                          setPassword('AaAaBbBb22##');
-                        }}
-                        className="py-1 px-1.5 rounded-lg bg-ocean-850 hover:bg-ocean-800 text-[10px] text-cyanGlow border border-cyan-500/30 text-center truncate"
-                      >
-                        Admin (Dakshith)
-                      </button>
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setIdentifier('9845112233');
                           setPassword('User@Kudla2025!');
                         }}
-                        className="py-1 px-1.5 rounded-lg bg-ocean-850 hover:bg-ocean-800 text-[10px] text-emerald-400 border border-emerald-500/30 text-center truncate"
+                        className="py-1.5 px-2 rounded-lg bg-ocean-850 hover:bg-ocean-800 text-[11px] text-emerald-400 border border-emerald-500/30 text-center font-medium transition-colors"
                       >
                         Seller (Prashanth)
                       </button>
@@ -241,7 +231,7 @@ export const LoginPage: React.FC = () => {
                           setIdentifier('9845998877');
                           setPassword('User@Kudla2025!');
                         }}
-                        className="py-1 px-1.5 rounded-lg bg-ocean-850 hover:bg-ocean-800 text-[10px] text-sky-400 border border-sky-500/30 text-center truncate"
+                        className="py-1.5 px-2 rounded-lg bg-ocean-850 hover:bg-ocean-800 text-[11px] text-sky-400 border border-sky-500/30 text-center font-medium transition-colors"
                       >
                         Buyer (Akash)
                       </button>

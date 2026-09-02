@@ -256,7 +256,7 @@ export const SignupPage: React.FC = () => {
         title: 'Welcome to Aqua Hobbyists Hub!',
         message: 'Your buyer account is ready. You can now log in anytime with your mobile number and password.',
       });
-      navigate('/account', { replace: true });
+      navigate('/', { replace: true });
     } else {
       setErrorMsg(res.error || 'Failed to create buyer account.');
     }
