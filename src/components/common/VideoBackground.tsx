@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 
 interface VideoBackgroundProps {
   videoUrl?: string;
@@ -11,21 +11,42 @@ export const VideoBackground: React.FC<VideoBackgroundProps> = ({
   posterUrl = '/assets/other ornamental fishes.jpg',
   overlayOpacity = 'bg-ocean-950/75',
 }) => {
-  const [videoError, setVideoError] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      // Mobile browsers require muted property explicitly set on DOM element
+      video.defaultMuted = true;
+      video.muted = true;
+
+      const playPromise = video.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          // Autoplay was prevented by mobile browser power saving or policy;
+          // Keep video element visible so poster / first frame shows without crashing to blank state
+        });
+      }
+    }
+  }, [videoUrl]);
 
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10 select-none">
-      {videoUrl && !videoError ? (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10 select-none w-full h-full">
+      {!hasError ? (
         <video
+          ref={videoRef}
           autoPlay
           muted
           loop
           playsInline
-          onError={() => setVideoError(true)}
+          preload="auto"
           poster={posterUrl}
+          onError={() => setHasError(true)}
           className="w-full h-full object-cover scale-105"
         >
           <source src={videoUrl} type="video/mp4" />
+          <source src="/assets/banner_video.mp4" type="video/mp4" />
           <source src="/videos/hero-fish-loop.mp4" type="video/mp4" />
         </video>
       ) : (
