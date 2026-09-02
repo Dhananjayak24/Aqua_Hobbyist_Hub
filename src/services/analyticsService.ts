@@ -8,6 +8,52 @@ const SESS_COUNT_KEY = 'ahh_session_count';
 const UTM_KEY = 'ahh_utm_params';
 const TEST_MODE_KEY = 'ahh_test_mode';
 
+// ================= COASTAL KARNATAKA AQUACULTURE SYNONYMS =================
+export const AQUACULTURE_SYNONYMS: Record<string, string[]> = {
+  guppy: ['guppy', 'guppies', 'fancy guppy', 'show guppy', 'poecilia reticulata', 'gupy', 'guppie'],
+  betta: ['betta', 'bettas', 'fighter', 'fighters', 'siamese fighter', 'betta splendens', 'halfmoon', 'plakat', 'crowntail', 'dumbo'],
+  molly: ['molly', 'mollies', 'balloon molly', 'black molly', 'poecilia sphenops', 'sailfin molly'],
+  tetra: ['tetra', 'tetras', 'neon tetra', 'cardinal tetra', 'glowlight tetra', 'ember tetra'],
+  angelfish: ['angelfish', 'angel fish', 'scalare', 'pterophyllum', 'angel'],
+  cichlid: ['cichlid', 'cichlids', 'african cichlid', 'oscar', 'discus', 'flowerhorn', 'ramirezi'],
+  shrimp: ['shrimp', 'shrimps', 'neocaridina', 'cherry shrimp', 'caridina', 'crystal shrimp', 'amano'],
+  snail: ['snail', 'snails', 'apple snail', 'nerite', 'mystery snail', 'assassin snail'],
+  plants: ['plant', 'plants', 'aquatic plants', 'planted', 'aquascape plants', 'anubias', 'java moss', 'rotala', 'valisneria'],
+  cleaning: ['cleaning', 'aquarium cleaning', 'tank cleaning', 'fish tank service', 'water change', 'maintenance', 'tank service'],
+  aquascaping: ['aquascaping', 'tank setup', 'plant setup', 'hardscape setup', 'aquarium design', 'aquarium setup'],
+  fish_food: ['food', 'fish food', 'pellets', 'flakes', 'feed', 'aquarium food', 'artemia', 'bloodworms', 'daphnia', 'optimum', 'hikari', 'taiyo'],
+};
+
+/**
+ * Normalizes user search input and detects canonical aquaculture concepts.
+ */
+export function normalizeSearchQuery(rawQuery: string): {
+  normalized: string;
+  canonicalConcept?: string;
+} {
+  if (!rawQuery) return { normalized: '' };
+
+  const cleaned = rawQuery
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let canonicalConcept: string | undefined = undefined;
+
+  for (const [concept, synonyms] of Object.entries(AQUACULTURE_SYNONYMS)) {
+    if (synonyms.some((syn) => cleaned.includes(syn))) {
+      canonicalConcept = concept;
+      break;
+    }
+  }
+
+  return {
+    normalized: cleaned,
+    canonicalConcept,
+  };
+}
+
 interface UTMParams {
   utm_source?: string;
   utm_medium?: string;
@@ -19,14 +65,24 @@ interface UTMParams {
 }
 
 function getOrGenerateAnonymousId(): { id: string; isFirstSession: boolean; isReturningSession: boolean } {
-  let uid = localStorage.getItem(ANON_KEY);
+  let uid: string | null = null;
+  try {
+    uid = typeof localStorage !== 'undefined' ? localStorage.getItem(ANON_KEY) : null;
+  } catch {
+    uid = null;
+  }
+
   let isFirst = false;
   let isReturning = false;
 
   if (!uid) {
     uid = 'anon_' + Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
-    localStorage.setItem(ANON_KEY, uid);
-    localStorage.setItem(SESS_COUNT_KEY, '1');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(ANON_KEY, uid);
+        localStorage.setItem(SESS_COUNT_KEY, '1');
+      }
+    } catch {}
     isFirst = true;
   } else {
     isReturning = true;
@@ -36,17 +92,27 @@ function getOrGenerateAnonymousId(): { id: string; isFirstSession: boolean; isRe
 }
 
 function getOrGenerateSessionId(): { id: string; isNewSession: boolean } {
-  let sid = sessionStorage.getItem(SESS_KEY);
+  let sid: string | null = null;
+  try {
+    sid = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESS_KEY) : null;
+  } catch {
+    sid = null;
+  }
+
   let isNew = false;
 
   if (!sid) {
     sid = 'sess_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
-    sessionStorage.setItem(SESS_KEY, sid);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(SESS_KEY, sid);
+      }
+      if (typeof localStorage !== 'undefined') {
+        const count = parseInt(localStorage.getItem(SESS_COUNT_KEY) || '1', 10);
+        localStorage.setItem(SESS_COUNT_KEY, (count + 1).toString());
+      }
+    } catch {}
     isNew = true;
-
-    // Increment session count
-    const count = parseInt(localStorage.getItem(SESS_COUNT_KEY) || '1', 10);
-    localStorage.setItem(SESS_COUNT_KEY, (count + 1).toString());
   }
 
   return { id: sid, isNewSession: isNew };
@@ -54,8 +120,10 @@ function getOrGenerateSessionId(): { id: string; isNewSession: boolean } {
 
 function parseAndStoreUTM(): UTMParams {
   try {
-    const urlParams = new URLSearchParams(window.location.search);
-    const existing = sessionStorage.getItem(UTM_KEY);
+    if (typeof window === 'undefined') return { traffic_source: 'DIRECT' };
+
+    const urlParams = new URLSearchParams(window.location.search || '');
+    const existing = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(UTM_KEY) : null;
 
     if (existing) {
       return JSON.parse(existing);
@@ -68,7 +136,7 @@ function parseAndStoreUTM(): UTMParams {
     const utm_content = urlParams.get('utm_content') || undefined;
 
     let traffic_source: TrafficSource = 'DIRECT';
-    const ref = document.referrer;
+    const ref = typeof document !== 'undefined' ? document.referrer : '';
     let referrerDomain: string | undefined = undefined;
 
     if (ref) {
@@ -101,7 +169,9 @@ function parseAndStoreUTM(): UTMParams {
       referrer: referrerDomain,
     };
 
-    sessionStorage.setItem(UTM_KEY, JSON.stringify(params));
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(UTM_KEY, JSON.stringify(params));
+    }
     return params;
   } catch {
     return { traffic_source: 'UNKNOWN' };
@@ -109,6 +179,7 @@ function parseAndStoreUTM(): UTMParams {
 }
 
 function detectDevice(): DeviceType {
+  if (typeof window === 'undefined') return 'DESKTOP';
   const width = window.innerWidth;
   if (width < 768) return 'MOBILE';
   if (width < 1024) return 'TABLET';
@@ -116,6 +187,7 @@ function detectDevice(): DeviceType {
 }
 
 function detectBrowser(): string {
+  if (typeof navigator === 'undefined') return 'Other';
   const ua = navigator.userAgent;
   if (ua.includes('Chrome') && !ua.includes('Edg')) return 'Chrome';
   if (ua.includes('Safari') && !ua.includes('Chrome')) return 'Safari';
@@ -126,6 +198,7 @@ function detectBrowser(): string {
 }
 
 function detectOS(): string {
+  if (typeof navigator === 'undefined') return 'Other';
   const ua = navigator.userAgent;
   if (ua.includes('Win')) return 'Windows';
   if (ua.includes('Mac')) return 'macOS';
@@ -216,17 +289,28 @@ class AnalyticsService {
   }
 
   public setTestMode(isTest: boolean): void {
-    if (isTest) {
-      localStorage.setItem(TEST_MODE_KEY, 'true');
-    } else {
-      localStorage.removeItem(TEST_MODE_KEY);
-    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        if (isTest) {
+          localStorage.setItem(TEST_MODE_KEY, 'true');
+        } else {
+          localStorage.removeItem(TEST_MODE_KEY);
+        }
+      }
+    } catch {}
   }
 
   public isTestMode(): boolean {
-    return localStorage.getItem(TEST_MODE_KEY) === 'true';
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(TEST_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
   }
 
+  /**
+   * Core Event Ingestion & Validation Pipeline
+   */
   public track(
     eventName: AnalyticsEventType,
     payload: {
@@ -256,44 +340,73 @@ class AnalyticsService {
       source?: string;
       pageUrl?: string;
       pageType?: PageType;
+      eventSource?: 'ORGANIC' | 'SPONSORED';
+      promotionId?: string;
       metadata?: Record<string, any>;
     } = {}
   ): void {
     try {
-      const listingId = payload.listingId || payload.productId;
-      const sellerId = payload.sellerId;
+      // 1. Resolve entity IDs and enforce server-side truth against database
+      let listingId = payload.listingId || payload.productId;
+      let sellerId = payload.sellerId;
+      let categoryId = payload.categoryId;
+      let speciesId = payload.speciesId;
+      let varietyId = payload.varietyId;
+      let price = payload.price;
 
-      // Check self-activity: if logged in seller is interacting with their own product/request
+      if (listingId) {
+        const verifiedListing = dbService.getListingById(listingId);
+        if (verifiedListing) {
+          sellerId = verifiedListing.seller_id;
+          categoryId = categoryId || verifiedListing.category_id;
+          speciesId = speciesId || verifiedListing.species_id;
+          varietyId = varietyId || verifiedListing.variety_id;
+          if (price === undefined) price = verifiedListing.selling_price;
+        }
+      }
+
+      // 2. Check seller self-activity
       const isSelfActivity = Boolean(
         this.currentRole === 'SELLER' &&
         ((this.currentSellerId && sellerId === this.currentSellerId) ||
          (this.currentUserId && sellerId === this.currentUserId))
       );
 
-      // Check duplicate rapid view (throttle within 15 seconds)
-      const dedupKey = `${eventName}_${listingId || payload.categoryId || payload.searchQuery || ''}`;
+      // 3. Deduplication & Throttling (15-second sliding window per entity)
+      const dedupKey = `${eventName}_${listingId || categoryId || payload.searchQuery || payload.purchaseRequestId || ''}_${this.sessionId}`;
       const now = Date.now();
       const lastSeen = this.recentEventsCache.get(dedupKey) || 0;
       const isDuplicate = now - lastSeen < 15000;
       this.recentEventsCache.set(dedupKey, now);
 
-      // Keep cache size bounded
-      if (this.recentEventsCache.size > 100) {
+      if (this.recentEventsCache.size > 200) {
         const oldestKey = this.recentEventsCache.keys().next().value;
         if (oldestKey) this.recentEventsCache.delete(oldestKey);
+      }
+
+      // 4. Determine organic vs sponsored attribution
+      const eventSource = payload.eventSource || 
+        (payload.promotionId || eventName.startsWith('PROMOTION_') ? 'SPONSORED' : 'ORGANIC');
+
+      // 5. Search normalization & synonym tagging
+      let rawQuery = payload.searchQuery;
+      let normQuery = payload.normalizedSearchQuery;
+      if (rawQuery && !normQuery) {
+        const norm = normalizeSearchQuery(rawQuery);
+        normQuery = norm.normalized;
       }
 
       const event: AnalyticsEvent = {
         event_id: 'evt_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7),
         event_name: eventName,
-        event_type: eventName, // Backward compat
+        event_type: eventName,
         event_version: 1,
         timestamp: new Date().toISOString(),
 
         session_id: this.sessionId,
         anonymous_id: this.anonymousId,
-        anonymous_user_id: this.anonymousId, // Backward compat
-        user_id: this.currentUserId, // Safe internal user ID (never email or phone)
+        anonymous_user_id: this.anonymousId,
+        user_id: this.currentUserId,
         actor_type: this.currentRole,
         self_activity: isSelfActivity,
 
@@ -304,7 +417,7 @@ class AnalyticsService {
         is_first_session: this.isFirstSession,
         is_returning_session: this.isReturningSession,
 
-        page_url: payload.pageUrl || window.location.pathname,
+        page_url: payload.pageUrl || (typeof window !== 'undefined' ? window.location.pathname : undefined),
         page_type: payload.pageType,
         referrer: this.utmParams.referrer,
         traffic_source: this.utmParams.traffic_source,
@@ -327,30 +440,34 @@ class AnalyticsService {
         longitude_coarse: payload.longitudeCoarse,
 
         listing_id: listingId,
-        product_id: listingId, // Backward compat
+        product_id: listingId,
         seller_id: sellerId,
-        category_id: payload.categoryId,
-        species_id: payload.speciesId,
-        variety_id: payload.varietyId,
+        category_id: categoryId,
+        species_id: speciesId,
+        variety_id: varietyId,
         purchase_request_id: payload.purchaseRequestId,
         availability_request_id: payload.availabilityRequestId,
         demand_request_id: payload.demandRequestId,
 
-        search_query: payload.searchQuery,
-        normalized_search_query: payload.normalizedSearchQuery || (payload.searchQuery ? payload.searchQuery.trim().toLowerCase() : undefined),
+        search_query: rawQuery,
+        normalized_search_query: normQuery,
         result_count: payload.resultCount,
         zero_results: payload.zeroResults,
 
-        price: payload.price !== undefined ? Math.max(0, payload.price) : undefined,
+        price: price !== undefined ? Math.max(0, price) : undefined,
         quantity: payload.quantity !== undefined ? Math.max(0, payload.quantity) : undefined,
         price_range: payload.priceRange,
 
-        source: payload.source || window.location.pathname,
+        promotion_id: payload.promotionId || payload.metadata?.promotion_id,
+        event_source: eventSource,
+        source: payload.source || (typeof window !== 'undefined' ? window.location.pathname : 'APP'),
         metadata: sanitizeMetadata(payload.metadata),
       };
 
+      // 6. Persist to authoritative local event repository
       dbService.logAnalyticsEvent(event);
 
+      // 7. Push to centralized Supabase backend asynchronously
       if (isSupabaseConfigured()) {
         const supabase = getSupabaseClient();
         if (supabase) {
@@ -362,7 +479,7 @@ class AnalyticsService {
             anonymous_id: event.anonymous_id,
             user_id: event.user_id || null,
             actor_type: event.actor_type,
-            event_source: (event as any).event_source || 'ORGANIC',
+            event_source: event.event_source || 'ORGANIC',
             is_test: event.is_test ?? false,
             is_admin: event.is_admin ?? false,
             self_activity: event.self_activity ?? false,
@@ -386,7 +503,7 @@ class AnalyticsService {
             zero_results: event.zero_results || null,
             price: event.price || null,
             quantity: event.quantity || null,
-            promotion_id: (event as any).promotion_id || null,
+            promotion_id: event.promotion_id || null,
             metadata: event.metadata || null,
           } as any).then(({ error }) => {
             if (error) console.warn('Supabase analytics insert notice:', error);
@@ -412,7 +529,7 @@ class AnalyticsService {
     this.track('LOCATION_SELECTED', { taluk, locality, locationId, district });
   }
 
-  // Discovery & Search
+  // Discovery & Search with Synonyms & Zero Results
   public trackSearch(
     keyword: string,
     metadata: {
@@ -427,7 +544,7 @@ class AnalyticsService {
     } = {}
   ): void {
     const isZero = Boolean(metadata.zero_results || metadata.result_count === 0);
-    const normalized = keyword.trim().toLowerCase();
+    const { normalized } = normalizeSearchQuery(keyword);
 
     this.track('SEARCH', {
       searchQuery: keyword,
@@ -594,7 +711,7 @@ class AnalyticsService {
   // Purchase Intent & Workflow
   public trackBuyNowClick(payload: {
     productId: string;
-    sellerId: string;
+    sellerId?: string;
     categoryId?: string;
     speciesId?: string;
     varietyId?: string;
@@ -616,7 +733,7 @@ class AnalyticsService {
 
   public trackPurchaseRequestStarted(payload: {
     productId: string;
-    sellerId: string;
+    sellerId?: string;
     categoryId?: string;
     price?: number;
   }): void {
@@ -817,11 +934,12 @@ class AnalyticsService {
     this.track('PROMOTION_IMPRESSION', {
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         ...metadata,
         promotion_id: promotionId,
         placement,
-        event_source: 'SPONSORED',
       },
     });
   }
@@ -836,11 +954,12 @@ class AnalyticsService {
     this.track('PROMOTION_CLICK', {
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         ...metadata,
         promotion_id: promotionId,
         placement,
-        event_source: 'SPONSORED',
       },
     });
   }
@@ -849,9 +968,10 @@ class AnalyticsService {
     this.track('PROMOTION_DETAIL_VIEW', {
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         promotion_id: promotionId,
-        event_source: 'SPONSORED',
       },
     });
   }
@@ -866,10 +986,11 @@ class AnalyticsService {
     this.track(eventName, {
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         promotion_id: promotionId,
         channel,
-        event_source: 'SPONSORED',
       },
     });
   }
@@ -878,9 +999,10 @@ class AnalyticsService {
     this.track('PROMOTION_BUY_NOW', {
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         promotion_id: promotionId,
-        event_source: 'SPONSORED',
       },
     });
   }
@@ -895,13 +1017,13 @@ class AnalyticsService {
       purchaseRequestId,
       listingId,
       sellerId,
+      eventSource: 'SPONSORED',
+      promotionId,
       metadata: {
         promotion_id: promotionId,
-        event_source: 'SPONSORED',
       },
     });
   }
 }
 
 export const analyticsService = new AnalyticsService();
-

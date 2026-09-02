@@ -371,6 +371,71 @@ export const AdminAnalyticsHealthPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Orphaned Media Diagnostic Panel */}
+      <div className="glass-panel p-6 rounded-3xl border border-ocean-700/80 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Shield className="w-4 h-4 text-cyanGlow" />
+              <span>Storage & Media Integrity Scanner</span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              Scans all active listing photos, breeder KYC documents, and promotion banners to verify referential integrity
+            </p>
+          </div>
+          {(() => {
+            const mediaReport = dbService.getOrphanedMediaReport();
+            return (
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                mediaReport.orphanedReferences.length === 0
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                  : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+              }`}>
+                {mediaReport.orphanedReferences.length === 0 ? 'All Media Bound' : `${mediaReport.orphanedReferences.length} Orphaned Files`}
+              </span>
+            );
+          })()}
+        </div>
+
+        {(() => {
+          const mediaReport = dbService.getOrphanedMediaReport();
+          return (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-2xl bg-ocean-900/50 border border-ocean-800/80 text-center">
+                  <div className="text-[11px] text-slate-400">Total Media References</div>
+                  <div className="text-lg font-bold text-white">{mediaReport.totalMediaReferences}</div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-ocean-900/50 border border-ocean-800/80 text-center">
+                  <div className="text-[11px] text-slate-400">Valid Bound Media</div>
+                  <div className="text-lg font-bold text-emerald-400">{mediaReport.validMediaCount}</div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-ocean-900/50 border border-ocean-800/80 text-center">
+                  <div className="text-[11px] text-slate-400">Orphaned Media</div>
+                  <div className={`text-lg font-bold ${mediaReport.orphanedReferences.length === 0 ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    {mediaReport.orphanedReferences.length}
+                  </div>
+                </div>
+              </div>
+
+              {mediaReport.orphanedReferences.length > 0 && (
+                <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-800/60 space-y-2">
+                  <div className="text-xs font-bold text-amber-300">Orphaned File Audit Log:</div>
+                  <ul className="text-[11px] text-slate-300 space-y-1">
+                    {mediaReport.orphanedReferences.map((ref, i) => (
+                      <li key={i} className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] text-amber-200 truncate max-w-xs">{ref.path}</span>
+                        <span className="text-slate-400">{ref.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </div>
     </div>
   );
 };

@@ -239,3 +239,48 @@ export interface AnalyticsEvent {
 2. **Descriptive, Not Predictive**: Phase 6 provides factual historical reporting of observed buyer and breeder behavior. It does not predict future stock yields or guarantee commercial return.
 3. **Small Sample Warnings**: Any conversion rate or location metric with fewer than 20 observations ($N < 20$) must be treated with caution.
 
+---
+
+## 6. Phase 9C Centralized Intelligence & Data Quality Addendum
+
+### A. Aquaculture Search Synonyms & Normalization Dictionary
+The platform implements a deterministic coastal aquaculture dictionary that normalizes keyword queries while preserving raw input logs:
+- **Guppy**: `guppies`, `fancy guppy`, `show guppy`, `poecilia reticulata`, `gupy`
+- **Betta**: `bettas`, `fighter`, `siamese fighter`, `halfmoon`, `plakat`, `crowntail`
+- **Molly**: `mollies`, `balloon molly`, `black molly`, `sailfin molly`
+- **Tetra**: `tetras`, `neon tetra`, `cardinal tetra`, `glowlight tetra`
+- **Angelfish**: `angel fish`, `scalare`, `pterophyllum`
+- **Cichlid**: `cichlids`, `african cichlid`, `oscar`, `discus`, `flowerhorn`
+- **Shrimp**: `shrimps`, `neocaridina`, `cherry shrimp`, `caridina`, `crystal shrimp`
+- **Snail**: `snails`, `apple snail`, `nerite`, `mystery snail`
+- **Plants**: `aquatic plants`, `planted`, `anubias`, `java moss`, `rotala`
+- **Cleaning Services**: `aquarium cleaning`, `tank cleaning`, `fish tank service`, `water change`, `maintenance`
+- **Aquascaping**: `tank setup`, `plant setup`, `hardscape setup`, `aquarium design`
+- **Fish Food**: `pellets`, `flakes`, `feed`, `aquarium food`, `artemia`, `bloodworms`, `optimum`, `hikari`, `taiyo`
+
+### B. Search-to-Interest Funnel Definition
+1. `SEARCH` (or browse)
+2. `SEARCH_RESULT_VIEW`
+3. `PRODUCT_VIEW`
+4. `WISHLIST_ADD`
+5. `CART_ADD`
+6. `BUY_NOW_CLICK` (High purchase intent)
+7. `PURCHASE_REQUEST_CREATED` (Formal inquiry)
+8. `PURCHASE_REQUEST_ACCEPTED` (Breeder acceptance)
+9. `PURCHASE_REQUEST_COMPLETED` (Peer handover)
+
+*Note: In all admin interfaces, stages 1-7 represent **Interest / Intent**, stage 8 represents **Breeder Agreement**, and stage 9 represents **Breeder-Reported Handover**.*
+
+### C. Organic vs. Sponsored Attribution Rule
+- Promoted listings and banner impressions are explicitly tagged with `event_source = 'SPONSORED'`.
+- All standard marketplace discovery interactions are tagged with `event_source = 'ORGANIC'`.
+- Sponsored exposure is strictly segregated from organic demand metrics to prevent paid campaigns from artificially skewing biological organic demand signals.
+
+### D. Daily Aggregate Tables (Derived & Rebuildable)
+- `daily_search_metrics`
+- `daily_listing_metrics`
+- `daily_location_metrics`
+- `daily_demand_metrics`
+*(Raw `analytics_events` remains the permanent immutable source of truth).*
+
+

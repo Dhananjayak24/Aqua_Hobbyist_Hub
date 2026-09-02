@@ -1,5 +1,5 @@
 import { dbService } from './dbService';
-import { analyticsService } from './analyticsService';
+import { analyticsService, AQUACULTURE_SYNONYMS, normalizeSearchQuery } from './analyticsService';
 import { Listing } from '../types/listing';
 
 export interface SearchFilters {
@@ -68,6 +68,20 @@ function calculateHaversineDistance(
   return Math.round(R * c * 10) / 10;
 }
 
+// Checks if a word or any of its known aquaculture synonyms match the target text
+function matchesWordOrSynonyms(word: string, textBank: string): boolean {
+  if (textBank.includes(word)) return true;
+
+  for (const [concept, synonyms] of Object.entries(AQUACULTURE_SYNONYMS)) {
+    if (concept.includes(word) || synonyms.some((s) => s.includes(word) || word.includes(s))) {
+      if (textBank.includes(concept) || synonyms.some((s) => textBank.includes(s))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 class SearchService {
   public search(
     filters: SearchFilters = {},
@@ -83,16 +97,17 @@ class SearchService {
     const speciesMap = new Map(species.map((sp) => [sp.id, sp]));
     const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
-    const normalizedQuery = (filters.query || '').trim().toLowerCase();
+    const rawQuery = (filters.query || '').trim();
+    const { normalized } = normalizeSearchQuery(rawQuery);
 
     // 1. Filter Approved Listings
-    let filtered = rawListings.filter((item) => {
+    const filtered = rawListings.filter((item) => {
       const seller = sellerMap.get(item.seller_id);
       const sp = item.species_id ? speciesMap.get(item.species_id) : undefined;
       const cat = categoryMap.get(item.category_id);
 
-      // Text Matching
-      if (normalizedQuery) {
+      // Text Matching with Synonym Expansion
+      if (normalized) {
         const textBank = [
           item.title,
           item.description,
@@ -112,8 +127,8 @@ class SearchService {
           .join(' ')
           .toLowerCase();
 
-        const words = normalizedQuery.split(/\s+/).filter((w) => w.length > 0);
-        const allWordsMatch = words.every((w) => textBank.includes(w));
+        const words = normalized.split(/\s+/).filter((w) => w.length > 0);
+        const allWordsMatch = words.every((w) => matchesWordOrSynonyms(w, textBank));
         if (!allWordsMatch) return false;
       }
 
@@ -238,8 +253,8 @@ class SearchService {
 
     // 4. Analytics Logging (Rule 9 & Rule 82: track search and zero_results flag)
     const isZeroResults = enrichedResults.length === 0;
-    if (normalizedQuery || filters.categoryId || filters.taluk || filters.speciesId) {
-      analyticsService.trackSearch(normalizedQuery || filters.categoryId || 'marketplace_browse', {
+    if (rawQuery || filters.categoryId || filters.taluk || filters.speciesId) {
+      analyticsService.trackSearch(rawQuery || filters.categoryId || 'marketplace_browse', {
         result_count: enrichedResults.length,
         zero_results: isZeroResults,
         category_id: filters.categoryId,

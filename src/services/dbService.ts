@@ -2375,6 +2375,376 @@ class DatabaseService {
     return [headers.join(','), ...rows].join('\n');
   }
 
+  // ================= PHASE 9C CENTRALIZED MARKET INTELLIGENCE FOUNDATION =================
+
+  public getOrphanedMediaReport(): {
+    totalMediaReferences: number;
+    orphanedReferences: { type: 'LISTING_IMAGE' | 'SELLER_DOC' | 'PROMO_MEDIA'; path: string; entityId: string; reason: string }[];
+    validMediaCount: number;
+  } {
+    const listings = this.getListings();
+    const sellers = this.getSellers();
+    const promotions = this.getPromotions();
+
+    const listingIds = new Set(listings.map((l) => l.id));
+    const sellerIds = new Set(sellers.map((s) => s.user_id));
+
+    const orphaned: { type: 'LISTING_IMAGE' | 'SELLER_DOC' | 'PROMO_MEDIA'; path: string; entityId: string; reason: string }[] = [];
+    let totalMedia = 0;
+
+    for (const l of listings) {
+      if (l.images) {
+        for (const img of l.images) {
+          totalMedia++;
+          if (!listingIds.has(l.id)) {
+            orphaned.push({ type: 'LISTING_IMAGE', path: img, entityId: l.id, reason: 'Listing no longer exists' });
+          }
+        }
+      }
+    }
+
+    for (const s of sellers) {
+      if (s.business_image) {
+        totalMedia++;
+        if (!sellerIds.has(s.user_id)) {
+          orphaned.push({ type: 'SELLER_DOC', path: s.business_image, entityId: s.user_id, reason: 'Seller profile no longer exists' });
+        }
+      }
+      const farmPhotos = (s as any).farm_photos as string[] | undefined;
+      if (Array.isArray(farmPhotos)) {
+        for (const doc of farmPhotos) {
+          totalMedia++;
+          if (!sellerIds.has(s.user_id)) {
+            orphaned.push({ type: 'SELLER_DOC', path: doc, entityId: s.user_id, reason: 'Seller profile no longer exists' });
+          }
+        }
+      }
+    }
+
+    for (const p of promotions) {
+      if (p.listing_id && !listingIds.has(p.listing_id)) {
+        orphaned.push({ type: 'PROMO_MEDIA', path: p.listing_id, entityId: p.id, reason: 'Promoted listing no longer exists' });
+      }
+    }
+
+    return {
+      totalMediaReferences: totalMedia,
+      orphanedReferences: orphaned,
+      validMediaCount: totalMedia - orphaned.length,
+    };
+  }
+
+  public getCentralizedSearchIntelligence(filters?: { taluk?: string; fromMs?: number; toMs?: number }): {
+    totalSearches: number;
+    uniqueSearchers: number;
+    zeroResultSearches: number;
+    zeroResultRate: number;
+    topRawQueries: { query: string; count: number; zeroResults: number }[];
+    topNormalizedQueries: { query: string; count: number; canonicalConcept?: string }[];
+    searchesByTaluk: Record<string, number>;
+  } {
+    const rawEvents = this.getAllAnalyticsEventsRaw();
+    const searchEvents = rawEvents.filter((e) => {
+      if (e.actor_type === 'ADMIN' || e.is_admin || e.is_test || e.self_activity) return false;
+      if (e.event_name !== 'SEARCH' && e.event_name !== 'ZERO_RESULT_SEARCH') return false;
+      if (filters?.taluk && filters.taluk !== 'ALL' && e.taluk?.toLowerCase() !== filters.taluk.toLowerCase()) return false;
+      if (filters?.fromMs || filters?.toMs) {
+        const ts = new Date(e.timestamp).getTime();
+        if (filters.fromMs && ts < filters.fromMs) return false;
+        if (filters.toMs && ts > filters.toMs) return false;
+      }
+      return true;
+    });
+
+    const searchersSet = new Set<string>();
+    const rawQueryCounts = new Map<string, { count: number; zeroResults: number }>();
+    const normQueryCounts = new Map<string, { count: number; canonicalConcept?: string }>();
+    const talukCounts: Record<string, number> = {};
+    let zeroResultCount = 0;
+
+    for (const e of searchEvents) {
+      const userKey = e.user_id || e.anonymous_user_id || e.anonymous_id;
+      if (userKey) searchersSet.add(userKey);
+
+      const isZero = Boolean(e.zero_results || e.event_name === 'ZERO_RESULT_SEARCH' || e.result_count === 0);
+      if (isZero) zeroResultCount++;
+
+      const rawQ = (e.search_query || 'browse').trim();
+      const normQ = (e.normalized_search_query || rawQ.toLowerCase()).trim();
+
+      const currRaw = rawQueryCounts.get(rawQ) || { count: 0, zeroResults: 0 };
+      currRaw.count++;
+      if (isZero) currRaw.zeroResults++;
+      rawQueryCounts.set(rawQ, currRaw);
+
+      const currNorm = normQueryCounts.get(normQ) || { count: 0 };
+      currNorm.count++;
+      normQueryCounts.set(normQ, currNorm);
+
+      const taluk = e.taluk || 'Unknown';
+      talukCounts[taluk] = (talukCounts[taluk] || 0) + 1;
+    }
+
+    const topRawQueries = Array.from(rawQueryCounts.entries())
+      .map(([query, data]) => ({ query, count: data.count, zeroResults: data.zeroResults }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 20);
+
+    const topNormalizedQueries = Array.from(normQueryCounts.entries())
+      .map(([query, data]) => ({ query, count: data.count, canonicalConcept: data.canonicalConcept }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 20);
+
+    return {
+      totalSearches: searchEvents.length,
+      uniqueSearchers: searchersSet.size,
+      zeroResultSearches: zeroResultCount,
+      zeroResultRate: searchEvents.length > 0 ? Math.round((zeroResultCount / searchEvents.length) * 100) : 0,
+      topRawQueries,
+      topNormalizedQueries,
+      searchesByTaluk: talukCounts,
+    };
+  }
+
+  public getCentralizedInterestFunnel(filters?: { taluk?: string; fromMs?: number; toMs?: number }): {
+    stages: { stage: string; count: number; conversionFromPrevious: number; conversionFromSearch: number }[];
+  } {
+    const rawEvents = this.getAllAnalyticsEventsRaw();
+    const events = rawEvents.filter((e) => {
+      if (e.actor_type === 'ADMIN' || e.is_admin || e.is_test || e.self_activity) return false;
+      if (filters?.taluk && filters.taluk !== 'ALL' && e.taluk?.toLowerCase() !== filters.taluk.toLowerCase()) return false;
+      if (filters?.fromMs || filters?.toMs) {
+        const ts = new Date(e.timestamp).getTime();
+        if (filters.fromMs && ts < filters.fromMs) return false;
+        if (filters.toMs && ts > filters.toMs) return false;
+      }
+      return true;
+    });
+
+    let searches = 0;
+    let productViews = 0;
+    let wishlists = 0;
+    let carts = 0;
+    let buyNows = 0;
+    let purchaseRequests = 0;
+    let accepted = 0;
+    let completed = 0;
+
+    for (const e of events) {
+      const type = e.event_name || e.event_type;
+      switch (type) {
+        case 'SEARCH':
+        case 'ZERO_RESULT_SEARCH':
+          searches++;
+          break;
+        case 'PRODUCT_VIEW':
+        case 'OUT_OF_STOCK_VIEW':
+          productViews++;
+          break;
+        case 'WISHLIST_ADD':
+          wishlists++;
+          break;
+        case 'CART_ADD':
+          carts++;
+          break;
+        case 'BUY_NOW_CLICK':
+          buyNows++;
+          break;
+        case 'PURCHASE_REQUEST_CREATED':
+          purchaseRequests++;
+          break;
+        case 'PURCHASE_REQUEST_ACCEPTED':
+          accepted++;
+          break;
+        case 'PURCHASE_REQUEST_COMPLETED':
+          completed++;
+          break;
+      }
+    }
+
+    const counts = [
+      { stage: 'Search Queries', count: searches },
+      { stage: 'Product Views', count: productViews },
+      { stage: 'Wishlist Adds', count: wishlists },
+      { stage: 'Cart Adds', count: carts },
+      { stage: 'Buy Now Intent', count: buyNows },
+      { stage: 'Purchase Requests', count: purchaseRequests },
+      { stage: 'Seller Accepted', count: accepted },
+      { stage: 'Completed Handover', count: completed },
+    ];
+
+    const baseSearch = searches || 1;
+    const stages = counts.map((c, idx) => {
+      const prev = idx === 0 ? c.count : counts[idx - 1].count || 1;
+      return {
+        stage: c.stage,
+        count: c.count,
+        conversionFromPrevious: idx === 0 ? 100 : Math.round((c.count / prev) * 100),
+        conversionFromSearch: Math.round((c.count / baseSearch) * 100),
+      };
+    });
+
+    return { stages };
+  }
+
+  public getLocationVarietyDemandMatrix(filters?: { fromMs?: number; toMs?: number }): {
+    taluk: string;
+    varieties: { varietyName: string; interestScore: number; demandLevel: 'HIGH' | 'MEDIUM' | 'LOW' }[];
+  }[] {
+    const rawEvents = this.getAllAnalyticsEventsRaw();
+    const varieties = this.getVarieties();
+    const varietiesMap = new Map(varieties.map((v) => [v.id, v.name]));
+
+    const coastalTaluks = ['Mangalore', 'Ullal', 'Bantwal', 'Puttur', 'Sullia', 'Udupi'];
+    const matrixMap: Record<string, Map<string, number>> = {};
+
+    for (const t of coastalTaluks) {
+      matrixMap[t] = new Map();
+    }
+
+    for (const e of rawEvents) {
+      if (e.actor_type === 'ADMIN' || e.is_admin || e.is_test || e.self_activity) continue;
+      if (!e.taluk) continue;
+      if (filters?.fromMs || filters?.toMs) {
+        const ts = new Date(e.timestamp).getTime();
+        if (filters.fromMs && ts < filters.fromMs) continue;
+        if (filters.toMs && ts > filters.toMs) continue;
+      }
+
+      const talukMatch = coastalTaluks.find((t) => t.toLowerCase() === e.taluk?.toLowerCase());
+      if (!talukMatch) continue;
+
+      const varName = e.variety_id ? varietiesMap.get(e.variety_id) : e.species_id || e.search_query;
+      if (!varName) continue;
+
+      const curr = matrixMap[talukMatch].get(varName) || 0;
+      matrixMap[talukMatch].set(varName, curr + 1);
+    }
+
+    return coastalTaluks.map((t) => {
+      const varEntries = Array.from(matrixMap[t].entries()).map(([vName, score]) => ({
+        varietyName: vName,
+        interestScore: score,
+        demandLevel: (score >= 10 ? 'HIGH' : score >= 4 ? 'MEDIUM' : 'LOW') as 'HIGH' | 'MEDIUM' | 'LOW',
+      }));
+      varEntries.sort((a, b) => b.interestScore - a.interestScore);
+      return {
+        taluk: t,
+        varieties: varEntries.slice(0, 10),
+      };
+    });
+  }
+
+  public getCentralizedPriceIntelligence(filters?: { taluk?: string; categoryId?: string }): {
+    listedPriceStats: { min: number; max: number; median: number; average: number; sampleSize: number };
+    observedIntentPriceStats: { min: number; max: number; median: number; average: number; sampleSize: number };
+    priceRangeDistribution: { range: string; listedCount: number; intentCount: number }[];
+  } {
+    let listings = this.getApprovedPublicListings();
+    if (filters?.taluk && filters.taluk !== 'ALL') {
+      listings = listings.filter((l) => l.taluk?.toLowerCase() === filters.taluk?.toLowerCase());
+    }
+    if (filters?.categoryId && filters.categoryId !== 'ALL') {
+      listings = listings.filter((l) => l.category_id === filters.categoryId);
+    }
+
+    const listedPrices = listings.map((l) => l.selling_price).sort((a, b) => a - b);
+    const listedStats = {
+      min: listedPrices.length > 0 ? listedPrices[0] : 0,
+      max: listedPrices.length > 0 ? listedPrices[listedPrices.length - 1] : 0,
+      median: listedPrices.length > 0 ? listedPrices[Math.floor(listedPrices.length / 2)] : 0,
+      average: listedPrices.length > 0 ? Math.round(listedPrices.reduce((a, b) => a + b, 0) / listedPrices.length) : 0,
+      sampleSize: listedPrices.length,
+    };
+
+    const rawEvents = this.getAllAnalyticsEventsRaw();
+    const intentEvents = rawEvents.filter((e) => {
+      if (e.actor_type === 'ADMIN' || e.is_admin || e.is_test || e.self_activity) return false;
+      if (e.event_name !== 'BUY_NOW_CLICK' && e.event_name !== 'PURCHASE_REQUEST_CREATED') return false;
+      if (filters?.taluk && filters.taluk !== 'ALL' && e.taluk?.toLowerCase() !== filters.taluk.toLowerCase()) return false;
+      return typeof e.price === 'number' && e.price > 0;
+    });
+
+    const intentPrices = intentEvents.map((e) => e.price!).sort((a, b) => a - b);
+    const intentStats = {
+      min: intentPrices.length > 0 ? intentPrices[0] : 0,
+      max: intentPrices.length > 0 ? intentPrices[intentPrices.length - 1] : 0,
+      median: intentPrices.length > 0 ? intentPrices[Math.floor(intentPrices.length / 2)] : 0,
+      average: intentPrices.length > 0 ? Math.round(intentPrices.reduce((a, b) => a + b, 0) / intentPrices.length) : 0,
+      sampleSize: intentPrices.length,
+    };
+
+    const buckets = [
+      { label: 'Under ₹200', min: 0, max: 200 },
+      { label: '₹200 – ₹500', min: 200, max: 500 },
+      { label: '₹500 – ₹1,000', min: 500, max: 1000 },
+      { label: '₹1,000 – ₹2,500', min: 1000, max: 2500 },
+      { label: 'Above ₹2,500', min: 2500, max: Infinity },
+    ];
+
+    const distribution = buckets.map((b) => ({
+      range: b.label,
+      listedCount: listedPrices.filter((p) => p >= b.min && p < b.max).length,
+      intentCount: intentPrices.filter((p) => p >= b.min && p < b.max).length,
+    }));
+
+    return {
+      listedPriceStats: listedStats,
+      observedIntentPriceStats: intentStats,
+      priceRangeDistribution: distribution,
+    };
+  }
+
+  public getCentralizedSponsoredVsOrganic(filters?: { fromMs?: number; toMs?: number }): {
+    organicImpressions: number;
+    sponsoredImpressions: number;
+    organicClicks: number;
+    sponsoredClicks: number;
+    organicRequests: number;
+    sponsoredRequests: number;
+  } {
+    const rawEvents = this.getAllAnalyticsEventsRaw();
+    const events = rawEvents.filter((e) => {
+      if (e.actor_type === 'ADMIN' || e.is_admin || e.is_test || e.self_activity) return false;
+      if (filters?.fromMs || filters?.toMs) {
+        const ts = new Date(e.timestamp).getTime();
+        if (filters.fromMs && ts < filters.fromMs) return false;
+        if (filters.toMs && ts > filters.toMs) return false;
+      }
+      return true;
+    });
+
+    let orgImp = 0, sponImp = 0;
+    let orgClicks = 0, sponClicks = 0;
+    let orgReq = 0, sponReq = 0;
+
+    for (const e of events) {
+      const isSponsored = e.event_source === 'SPONSORED' || Boolean(e.promotion_id) || e.event_name?.startsWith('PROMOTION_');
+      const name = e.event_name || e.event_type;
+
+      if (name === 'PAGE_VIEW' || name === 'SEARCH_RESULT_VIEW' || name === 'PROMOTION_IMPRESSION') {
+        if (isSponsored) sponImp++;
+        else orgImp++;
+      } else if (name === 'PRODUCT_VIEW' || name === 'PROMOTION_CLICK' || name === 'PROMOTION_DETAIL_VIEW') {
+        if (isSponsored) sponClicks++;
+        else orgClicks++;
+      } else if (name === 'PURCHASE_REQUEST_CREATED' || name === 'PROMOTION_PURCHASE_REQUEST') {
+        if (isSponsored) sponReq++;
+        else orgReq++;
+      }
+    }
+
+    return {
+      organicImpressions: orgImp,
+      sponsoredImpressions: sponImp,
+      organicClicks: orgClicks,
+      sponsoredClicks: sponClicks,
+      organicRequests: orgReq,
+      sponsoredRequests: sponReq,
+    };
+  }
+
+
   // ================= REAL ADMIN KPI METRICS =================
   public getAdminKpis() {
     const users = this.getUsers();
