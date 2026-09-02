@@ -33,6 +33,7 @@ import {
   PromotionPlacement,
 } from '../types/monetization';
 import {
+  SEED_ADMIN_USER,
   SEED_USERS,
   SEED_SELLERS,
   SEED_CATEGORIES,
@@ -427,6 +428,17 @@ class DatabaseService {
 
     if (!localStorage.getItem(STORAGE_KEYS.USERS) || !hasV8) {
       setItem(STORAGE_KEYS.USERS, SEED_USERS);
+    } else {
+      // Ensure admin user record is updated to current SEED_ADMIN_USER
+      const existingUsers = getItem<User[]>(STORAGE_KEYS.USERS, []);
+      const adminIdx = existingUsers.findIndex((u) => u.email === 'admin@aquakudla.com' || u.id === 'usr_admin_001' || u.role === 'ADMIN');
+      if (adminIdx >= 0) {
+        existingUsers[adminIdx] = SEED_ADMIN_USER;
+        setItem(STORAGE_KEYS.USERS, existingUsers);
+      } else {
+        existingUsers.unshift(SEED_ADMIN_USER);
+        setItem(STORAGE_KEYS.USERS, existingUsers);
+      }
     }
     if (!localStorage.getItem(STORAGE_KEYS.SELLERS) || !hasV8) {
       setItem(STORAGE_KEYS.SELLERS, SEED_SELLERS);

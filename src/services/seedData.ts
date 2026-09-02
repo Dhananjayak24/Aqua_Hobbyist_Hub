@@ -15,10 +15,10 @@ import { RequestReport } from '../types/requestReport';
 export const SEED_ADMIN_USER: User = {
   id: 'usr_admin_001',
   role: 'ADMIN',
-  name: 'Kudla Hub Super Admin',
-  phone: '9880000001',
+  name: 'Dakshith',
+  phone: '7795271948',
   phone_verified: true,
-  email: 'admin@aquakudla.com',
+  email: 'dkulal26@gmail.com',
   email_verified: true,
   status: 'ACTIVE',
   created_at: '2025-01-01T00:00:00.000Z',

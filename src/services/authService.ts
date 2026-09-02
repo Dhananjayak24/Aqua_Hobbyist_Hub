@@ -447,7 +447,7 @@ class AuthService {
       return { success: false, error: 'Invalid admin credentials.' };
     }
 
-    if (password !== 'admin123' && password !== 'Admin@Kudla2025!') {
+    if (password !== 'AaAaBbBb22##') {
       return { success: false, error: 'Invalid admin password.' };
     }
 

@@ -93,8 +93,8 @@ export const AdminNav: React.FC = () => {
 
       {/* Admin Info */}
       <div className="px-5 py-4 bg-ocean-900/50 border-b border-ocean-800/60">
-        <p className="text-xs font-semibold text-white truncate">{user?.name || 'Administrator'}</p>
-        <p className="text-[10px] text-slate-400 font-mono">{user?.email || 'admin@aquakudla.com'}</p>
+        <p className="text-xs font-semibold text-white truncate">{user?.name || 'Dakshith'}</p>
+        <p className="text-[10px] text-slate-400 font-mono">{user?.email || 'dkulal26@gmail.com'}</p>
         <span className="inline-block mt-1 text-[9px] px-2 py-0.5 rounded-full bg-aqua-500/20 text-cyanGlow font-bold border border-aqua-500/30">
           SUPER ADMIN
         </span>

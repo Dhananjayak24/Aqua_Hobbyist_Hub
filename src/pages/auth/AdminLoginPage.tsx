@@ -80,7 +80,7 @@ export const AdminLoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@aquakudla.com"
+                placeholder="dkulal26@gmail.com"
                 className="w-full pl-10 pr-4 py-3 rounded-xl glass-input text-sm"
               />
             </div>
@@ -108,10 +108,10 @@ export const AdminLoginPage: React.FC = () => {
             <div className="p-3 rounded-xl bg-ocean-950/90 border border-ocean-700/80 text-[11px] text-slate-400 space-y-1">
               <div className="flex items-center gap-1.5 text-cyanGlow font-semibold">
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>Development Seed Admin Credentials:</span>
+                <span>Development Admin Credentials:</span>
               </div>
-              <p>Email: <span className="font-mono text-slate-200">admin@aquakudla.com</span></p>
-              <p>Password: <span className="font-mono text-slate-200">admin123</span></p>
+              <p>Email: <span className="font-mono text-slate-200">dkulal26@gmail.com</span></p>
+              <p>Password: <span className="font-mono text-slate-200">AaAaBbBb22##</span></p>
             </div>
           )}
 
