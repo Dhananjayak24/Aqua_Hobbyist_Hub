@@ -43,7 +43,7 @@ export const VideoBackground: React.FC<VideoBackgroundProps> = ({
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0 select-none w-full h-full">
-      {/* Video Element (z-0 in front of section background, behind z-10 hero text) */}
+      {/* Video Element (Strictly 100% width, no scale overflow) */}
       <video
         ref={videoRef}
         src={videoUrl}
@@ -53,7 +53,7 @@ export const VideoBackground: React.FC<VideoBackgroundProps> = ({
         playsInline
         preload="auto"
         poster={posterUrl}
-        className="w-full h-full object-cover scale-105"
+        className="w-full h-full object-cover max-w-full"
         style={{
           opacity: 0.9,
           filter: 'brightness(0.9) contrast(1.1)',
@@ -65,11 +65,10 @@ export const VideoBackground: React.FC<VideoBackgroundProps> = ({
       </video>
 
       {/* Bioluminescent Gradient Overlay (Ensures text readability without hiding the video) */}
-      <div className={`absolute inset-0 ${overlayOpacity} pointer-events-none`} />
+      <div className={`absolute inset-0 ${overlayOpacity} pointer-events-none max-w-full`} />
 
-      {/* Subtle Glowing Cyan Ambient Highlights */}
-      <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-cyanGlow/15 rounded-full blur-3xl pointer-events-none animate-pulse-subtle" />
-      <div className="absolute bottom-1/3 right-1/4 translate-x-1/2 translate-y-1/2 w-96 h-96 bg-marineGlow/15 rounded-full blur-3xl pointer-events-none" />
+      {/* Ambient Highlights Contained Within Viewport (No translate-x-1/2 or overflow) */}
+      <div className="absolute inset-0 bg-gradient-to-tr from-cyanGlow/10 via-transparent to-marineGlow/10 pointer-events-none" />
     </div>
   );
 };
