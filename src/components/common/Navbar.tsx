@@ -75,50 +75,54 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 w-full glass-panel border-b border-ocean-700/60 transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 md:h-20 gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 w-full box-border">
+        <div className="flex items-center justify-between h-14 sm:h-16 md:h-20 gap-1 sm:gap-4 w-full min-w-0">
           
-          {/* Logo & Brand */}
-          <Link
-            to="/"
-            className="flex items-center gap-2 group flex-shrink-0"
-          >
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-cyanGlow via-aqua-500 to-ocean-800 p-0.5 shadow-glow-cyan flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
-              <div className="w-full h-full bg-ocean-950 rounded-[10px] flex items-center justify-center">
-                <Fish className="w-5 h-5 sm:w-6 sm:h-6 text-cyanGlow group-hover:rotate-12 transition-transform duration-300" />
+          {/* Left Section: Brand Logo & Local Hub Pill */}
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
+            
+            {/* Logo & Brand */}
+            <Link
+              to="/"
+              className="flex items-center gap-1.5 sm:gap-2 group flex-shrink-0 min-w-0"
+            >
+              <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-cyanGlow via-aqua-500 to-ocean-800 p-0.5 shadow-glow-cyan flex items-center justify-center group-hover:scale-105 transition-transform duration-300 flex-shrink-0">
+                <div className="w-full h-full bg-ocean-950 rounded-[10px] flex items-center justify-center">
+                  <Fish className="w-4 h-4 sm:w-6 sm:h-6 text-cyanGlow group-hover:rotate-12 transition-transform duration-300" />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1">
-                <span className="font-extrabold text-sm sm:text-lg md:text-xl tracking-tight text-white font-heading">
-                  Aqua<span className="hidden xs:inline"> Hobbyists</span> <span className="text-cyanGlow">Hub</span>
-                </span>
-                <span className="text-[9px] bg-aqua-500/20 text-cyanGlow font-semibold px-1 py-0.2 rounded border border-aqua-500/30 uppercase hidden md:inline-block">
-                  DK & Udupi
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1">
+                  <span className="font-extrabold text-xs xs:text-sm sm:text-lg md:text-xl tracking-tight text-white font-heading truncate">
+                    Aqua<span className="hidden xs:inline"> Hobbyists</span> <span className="text-cyanGlow">Hub</span>
+                  </span>
+                  <span className="text-[9px] bg-aqua-500/20 text-cyanGlow font-semibold px-1 py-0.2 rounded border border-aqua-500/30 uppercase hidden md:inline-block">
+                    DK & Udupi
+                  </span>
+                </div>
+                <span className="text-[10px] text-slate-400 font-medium tracking-wide hidden sm:block">
+                  Free Local Fish & Aquarium Marketplace
                 </span>
               </div>
-              <span className="text-[10px] text-slate-400 font-medium tracking-wide hidden sm:block">
-                Free Local Fish & Aquarium Marketplace
+            </Link>
+
+            {/* Location Selector Pill (Truncates cleanly on mobile; never pushes header out) */}
+            <button
+              type="button"
+              onClick={openPicker}
+              className="flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-ocean-850/90 hover:bg-ocean-800 border border-aqua-500/30 text-slate-200 text-[10px] sm:text-xs font-medium transition-all hover:border-cyanGlow hover:shadow-glow-cyan/20 group flex-shrink min-w-0 max-w-[90px] xs:max-w-[120px] sm:max-w-none"
+            >
+              <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyanGlow flex-shrink-0 group-hover:animate-bounce" />
+              <span className="truncate font-semibold text-slate-100 max-w-[55px] xs:max-w-[80px] sm:max-w-[140px]">
+                {selectedLocation.is_all
+                  ? 'All Hubs'
+                  : selectedLocation.locality || selectedLocation.taluk || 'All Hubs'}
               </span>
-            </div>
-          </Link>
+              <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 group-hover:text-cyanGlow transition-colors hidden sm:inline flex-shrink-0" />
+            </button>
+          </div>
 
-          {/* Location Selector Pill */}
-          <button
-            type="button"
-            onClick={openPicker}
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-ocean-850/90 hover:bg-ocean-800 border border-aqua-500/30 text-slate-200 text-[11px] sm:text-xs font-medium transition-all hover:border-cyanGlow hover:shadow-glow-cyan/20 group flex-shrink"
-          >
-            <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyanGlow flex-shrink-0 group-hover:animate-bounce" />
-            <span className="max-w-[70px] xs:max-w-[95px] sm:max-w-[140px] truncate font-semibold text-slate-100">
-              {selectedLocation.is_all
-                ? 'All Coastal Hubs'
-                : selectedLocation.locality || selectedLocation.taluk || 'All Coastal Hubs'}
-            </span>
-            <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 group-hover:text-cyanGlow transition-colors hidden xs:inline" />
-          </button>
-
-          {/* Desktop Search Bar (Inline) */}
+          {/* Desktop Search Bar (Inline on md/lg/xl screens) */}
           <form
             onSubmit={handleSearchSubmit}
             className="hidden md:flex items-center relative flex-1 max-w-xs lg:max-w-sm xl:max-w-md mx-2"
@@ -142,7 +146,7 @@ export const Navbar: React.FC = () => {
             ) : null}
           </form>
 
-          {/* Navigation Links - Desktop */}
+          {/* Navigation Links - Desktop (xl only) */}
           <nav className="hidden xl:flex items-center gap-1">
             {navLinks.slice(0, 5).map((link) => {
               const isActive = routerLocation.pathname === link.path;
@@ -162,26 +166,28 @@ export const Navbar: React.FC = () => {
             })}
           </nav>
 
-          {/* Right Action Icons & Auth */}
+          {/* Right Action Icons & Controls (Strictly contained, never pushed offscreen) */}
           <div className="flex items-center gap-1 sm:gap-2 md:gap-3 flex-shrink-0">
             
-            {/* Mobile / Tablet Search Toggle */}
+            {/* Tablet Search Toggle (Shown only on tablet sm screens; mobile uses bottom MobileNav) */}
             <button
               type="button"
               onClick={() => setIsSearchOpen(!isSearchOpen)}
-              className="md:hidden p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-cyanGlow hover:bg-ocean-800/80 transition-all border border-ocean-700/60"
+              className="hidden sm:flex md:hidden p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-cyanGlow hover:bg-ocean-800/80 transition-all border border-ocean-700/60 flex-shrink-0"
               title="Search Marketplace"
             >
               <Search className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             {/* Notifications Dropdown */}
-            <NotificationBell />
+            <div className="flex-shrink-0">
+              <NotificationBell />
+            </div>
 
-            {/* Wishlist Button with Badge */}
+            {/* Wishlist (Visible on tablet/laptop sm screens; mobile phone uses Account & Hamburger Drawer) */}
             <Link
               to="/account/wishlist"
-              className="relative p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-rose-400 hover:bg-ocean-800/80 transition-all border border-ocean-700/60"
+              className="hidden sm:flex relative p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-rose-400 hover:bg-ocean-800/80 transition-all border border-ocean-700/60 flex-shrink-0"
               title="Saved Wishlist"
             >
               <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -192,10 +198,10 @@ export const Navbar: React.FC = () => {
               )}
             </Link>
 
-            {/* Cart Button with Badge */}
+            {/* Cart (Visible on tablet/laptop sm screens; mobile phone prominently uses bottom MobileNav) */}
             <Link
               to="/account/cart"
-              className="relative p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-cyanGlow hover:bg-ocean-800/80 transition-all border border-ocean-700/60"
+              className="hidden sm:flex relative p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-cyanGlow hover:bg-ocean-800/80 transition-all border border-ocean-700/60 flex-shrink-0"
               title="Shopping Cart"
             >
               <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -208,19 +214,20 @@ export const Navbar: React.FC = () => {
 
             {/* User Account / Auth Dropdown */}
             {isAuthenticated ? (
-              <div className="relative">
+              <div className="relative flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                  className="flex items-center gap-1.5 sm:gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700/80 hover:border-cyanGlow/50 transition-all text-xs font-semibold text-white"
+                  className="flex items-center gap-1 sm:gap-2 p-1 sm:px-3 sm:py-1.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700/80 hover:border-cyanGlow/50 transition-all text-xs font-semibold text-white flex-shrink-0"
+                  aria-label="User account menu"
                 >
-                  <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-aqua-500 to-cyanGlow text-ocean-950 flex items-center justify-center font-bold text-xs">
+                  <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-aqua-500 to-cyanGlow text-ocean-950 flex items-center justify-center font-bold text-xs flex-shrink-0">
                     {user?.name.charAt(0).toUpperCase()}
                   </div>
                   <span className="max-w-[70px] sm:max-w-[100px] truncate hidden sm:inline">
                     {user?.name}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:inline" />
                 </button>
 
                 {/* Dropdown Menu */}
@@ -322,28 +329,29 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
                 <Link
                   to="/login"
-                  className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-white text-xs font-semibold transition-all flex items-center gap-1"
+                  className="px-2 sm:px-3.5 py-1.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-white text-xs font-semibold transition-all flex items-center gap-1 flex-shrink-0"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-cyanGlow" />
-                  <span>Login</span>
+                  <LogIn className="w-3.5 h-3.5 text-cyanGlow flex-shrink-0" />
+                  <span className="hidden xs:inline">Login</span>
                 </Link>
                 <Link
                   to="/signup"
-                  className="px-3 sm:px-4 py-1.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 text-xs font-bold transition-all shadow-glow-cyan hidden sm:inline-flex"
+                  className="px-3 sm:px-4 py-1.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 text-xs font-bold transition-all shadow-glow-cyan hidden sm:inline-flex flex-shrink-0"
                 >
                   Join Free
                 </Link>
               </div>
             )}
 
-            {/* Mobile Menu Toggle Button */}
+            {/* Mobile Hamburger Menu Toggle Button (Guaranteed to be 100% inside screen on right edge) */}
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-white hover:bg-ocean-800/80 border border-ocean-700/60"
+              className="lg:hidden p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-white hover:bg-ocean-800/80 border border-ocean-700/60 flex-shrink-0"
+              aria-label="Toggle navigation drawer"
             >
               {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -368,7 +376,7 @@ export const Navbar: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold shadow-glow-cyan"
+                className="px-4 py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold shadow-glow-cyan flex-shrink-0"
               >
                 Search
               </button>
@@ -378,18 +386,18 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Full Navigation Drawer */}
         {isMobileMenuOpen && (
-          <div className="lg:hidden border-t border-ocean-800 py-4 px-2 space-y-3 animate-in fade-in">
+          <div className="lg:hidden border-t border-ocean-800 py-4 px-1 space-y-3 animate-in fade-in max-w-full overflow-hidden">
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 mb-3">
               <input
                 type="text"
                 placeholder="Search Guppy, Betta, Food, Plants..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 px-3 py-2 text-xs rounded-xl glass-input"
+                className="flex-1 px-3 py-2 text-xs rounded-xl glass-input min-w-0"
               />
               <button
                 type="submit"
-                className="px-3 py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold"
+                className="px-3.5 py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold flex-shrink-0"
               >
                 Go
               </button>
@@ -401,12 +409,42 @@ export const Navbar: React.FC = () => {
                   key={link.name}
                   to={link.path}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-xl bg-ocean-900/80 hover:bg-ocean-850 text-xs font-semibold text-slate-200 border border-ocean-800 flex items-center justify-between"
+                  className="px-3 py-2 rounded-xl bg-ocean-900/80 hover:bg-ocean-850 text-xs font-semibold text-slate-200 border border-ocean-800 flex items-center justify-between min-w-0"
                 >
-                  <span>{link.name}</span>
-                  <ArrowRight className="w-3 h-3 text-cyanGlow" />
+                  <span className="truncate">{link.name}</span>
+                  <ArrowRight className="w-3 h-3 text-cyanGlow flex-shrink-0 ml-1" />
                 </Link>
               ))}
+            </div>
+
+            {/* Quick shortcuts inside mobile drawer */}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-ocean-800/80">
+              <Link
+                to="/account/wishlist"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-xl bg-ocean-950 hover:bg-ocean-900 text-xs font-semibold text-rose-300 border border-ocean-800 flex items-center justify-between"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Heart className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                  <span className="truncate">Wishlist</span>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-rose-950/80 text-rose-300 px-1.5 py-0.5 rounded">
+                  {wishlistCount}
+                </span>
+              </Link>
+              <Link
+                to="/account/cart"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-xl bg-ocean-950 hover:bg-ocean-900 text-xs font-semibold text-cyanGlow border border-ocean-800 flex items-center justify-between"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ShoppingCart className="w-3.5 h-3.5 text-cyanGlow flex-shrink-0" />
+                  <span className="truncate">Cart</span>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-cyan-950 text-cyanGlow px-1.5 py-0.5 rounded">
+                  {cartCount}
+                </span>
+              </Link>
             </div>
           </div>
         )}

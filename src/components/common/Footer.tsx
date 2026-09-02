@@ -21,8 +21,8 @@ export const Footer: React.FC = () => {
   ];
 
   return (
-    <footer className="bg-ocean-950 border-t border-ocean-800/80 text-slate-400 text-sm mt-16 pb-20 md:pb-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12">
+    <footer className="bg-ocean-950 border-t border-ocean-800/80 text-slate-400 text-sm mt-16 pb-20 md:pb-8 w-full max-w-full overflow-hidden box-border">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-12 w-full box-border">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 pb-10 border-b border-ocean-800/60">
           
           {/* Column 1: Brand & Message */}

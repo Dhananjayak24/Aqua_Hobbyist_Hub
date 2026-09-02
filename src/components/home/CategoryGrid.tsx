@@ -59,7 +59,7 @@ export const CategoryGrid: React.FC = () => {
   };
 
   return (
-    <section className="py-12 sm:py-16 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <section className="py-12 sm:py-16 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full box-border overflow-hidden">
       <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between mb-8 sm:mb-10 gap-3">
         <div>
           <span className="text-[10px] sm:text-xs uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 sm:px-3 py-1 rounded-full border border-aqua-500/30">

@@ -127,12 +127,12 @@ const AppLayout: React.FC = () => {
   const isAdminRoute = location.pathname.startsWith('/admin') && location.pathname !== '/admin/login';
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-hidden box-border">
       {/* Hide standard navbar & footer in admin portal for clean focused workspace */}
       {!isAdminRoute && <Navbar />}
       <LocationPicker />
 
-      <div className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-hidden box-border">
         <Routes>
           {/* Public Marketplace Routes */}
           <Route path="/" element={<HomePage />} />
@@ -743,7 +743,7 @@ const AppLayout: React.FC = () => {
             }
           />
         </Routes>
-      </div>
+      </main>
 
       {/* Global Footer & Mobile Navigation */}
       {!isAdminRoute && <Footer />}

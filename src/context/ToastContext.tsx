@@ -64,7 +64,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ showToast, showOtpDevToast, removeToast }}>
       {children}
       {/* Toast container */}
-      <div className="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2.5 max-w-md w-full px-4 pointer-events-none">
+      <div className="fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-[9999] flex flex-col gap-2.5 max-w-md max-w-[calc(100vw-24px)] box-border pointer-events-none">
         {toasts.map((toast) => {
           const isOtp = toast.type === 'otp';
           return (

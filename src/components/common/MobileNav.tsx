@@ -9,8 +9,11 @@ export const MobileNav: React.FC = () => {
   const { cartCount } = useCart();
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-panel border-t border-ocean-700/80 px-2 py-1.5 backdrop-blur-2xl">
-      <div className="grid grid-cols-5 items-center justify-around text-center">
+    <nav
+      aria-label="Mobile navigation bar"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-panel border-t border-ocean-700/80 px-1 py-1.5 backdrop-blur-2xl w-full max-w-full box-border overflow-hidden"
+    >
+      <div className="grid grid-cols-5 items-center justify-around text-center w-full min-w-0">
         
         {/* Home */}
         <NavLink
@@ -124,6 +127,6 @@ export const MobileNav: React.FC = () => {
           </NavLink>
         )}
       </div>
-    </div>
+    </nav>
   );
 };

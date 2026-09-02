@@ -107,25 +107,25 @@ export const HeroSection: React.FC = () => {
         <div className="max-w-2xl mx-auto">
           <form
             onSubmit={handleSearch}
-            className="relative flex items-center shadow-2xl shadow-cyan-950/40"
+            className="relative flex items-center shadow-2xl shadow-cyan-950/40 w-full"
           >
-            <div className="relative flex-1">
-              <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-cyanGlow" />
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-cyanGlow" />
               <input
                 type="text"
                 aria-label="Search Guppies, Bettas, Plants, Fish Food, Tank Maintenance in Mangalore & Udupi"
-                placeholder="Search Guppies, Bettas, Plants, Fish Food, Tank Maintenance in Mangalore & Udupi..."
+                placeholder="Search Guppies, Bettas, Plants, Food, Maintenance..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-12 pr-4 py-4 rounded-2xl glass-input text-sm sm:text-base placeholder:text-slate-400 focus:ring-2 focus:ring-cyanGlow/50 shadow-inner"
+                className="w-full pl-9 sm:pl-12 pr-20 sm:pr-28 py-3.5 sm:py-4 rounded-2xl glass-input text-xs sm:text-base placeholder:text-slate-400 focus:ring-2 focus:ring-cyanGlow/50 shadow-inner"
               />
             </div>
             <button
               type="submit"
-              className="absolute right-2 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs sm:text-sm transition-all shadow-glow-cyan flex items-center gap-1.5"
+              className="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs sm:text-sm transition-all shadow-glow-cyan flex items-center gap-1 sm:gap-1.5 flex-shrink-0"
             >
               <span>Search</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </form>
 

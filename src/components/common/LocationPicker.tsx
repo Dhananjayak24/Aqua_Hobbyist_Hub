@@ -171,8 +171,8 @@ export const LocationPicker: React.FC = () => {
   const isAllSelected = Boolean(selectedLocation.is_all || (selectedLocation.taluk === 'ALL' && (!selectedLocation.district || selectedLocation.district === 'ALL')));
 
   return (
-    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-4 bg-ocean-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-ocean-900 border border-aqua-400/30 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl shadow-cyan-950/80 flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-4 bg-ocean-950/85 backdrop-blur-md animate-in fade-in duration-200 w-full max-w-full box-border">
+      <div className="bg-ocean-900 border border-aqua-400/30 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl shadow-cyan-950/80 flex flex-col max-h-[92vh] box-border">
         
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-ocean-700/60 flex items-center justify-between bg-ocean-850">
