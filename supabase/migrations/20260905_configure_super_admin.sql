@@ -2,12 +2,13 @@
 -- CONFIGURE PLATFORM SUPER ADMIN (Dakshith - dkulal26@gmail.com)
 -- ============================================================================
 
--- 1. Remove old default placeholder admin record
-DELETE FROM public.users WHERE email = 'admin@aquakudla.com';
+-- 1. Remove old default placeholder admin record if present
+DELETE FROM public.users WHERE email = 'admin@aquakudla.com' OR legacy_id = 'usr_admin_001';
 
--- 2. Insert or promote Dakshith to SUPER ADMIN in public.users
+-- 2. Insert or update Dakshith as SUPER ADMIN in public.users
 INSERT INTO public.users (
   id,
+  legacy_id,
   role,
   name,
   phone,
@@ -18,6 +19,7 @@ INSERT INTO public.users (
   created_at,
   updated_at
 ) VALUES (
+  gen_random_uuid(),
   'usr_admin_001',
   'ADMIN',
   'Dakshith',
@@ -29,15 +31,16 @@ INSERT INTO public.users (
   NOW(),
   NOW()
 )
-ON CONFLICT (id) DO UPDATE SET
+ON CONFLICT (email) DO UPDATE SET
   name = 'Dakshith',
   phone = '7795271948',
-  email = 'dkulal26@gmail.com',
   role = 'ADMIN',
   status = 'ACTIVE',
+  email_verified = true,
+  phone_verified = true,
   updated_at = NOW();
 
--- Also ensure any user with email dkulal26@gmail.com is set to ADMIN
+-- 3. Ensure any existing record with dkulal26@gmail.com is promoted to ADMIN
 UPDATE public.users
-SET role = 'ADMIN', status = 'ACTIVE', name = 'Dakshith', phone = '7795271948', updated_at = NOW()
+SET role = 'ADMIN', status = 'ACTIVE', name = 'Dakshith', phone = '7795271948', email_verified = true, updated_at = NOW()
 WHERE LOWER(email) = 'dkulal26@gmail.com';
