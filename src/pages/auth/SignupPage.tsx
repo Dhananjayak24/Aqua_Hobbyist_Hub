@@ -22,6 +22,8 @@ import {
   Shield,
   Home,
   LogOut,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export const SignupPage: React.FC = () => {
@@ -48,6 +50,9 @@ export const SignupPage: React.FC = () => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
@@ -220,11 +225,22 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
+    if (!password || password.length < 6) {
+      setErrorMsg('Please choose a password with at least 6 characters.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMsg('Passwords do not match. Please check and re-enter.');
+      return;
+    }
+
     setIsSubmitting(true);
     const res = await registerBuyer({
       name: name.trim(),
       phone,
       email: email.trim() || undefined,
+      password,
       district: buyerDistrict,
       taluk: buyerTaluk,
       locality: buyerLocality,
@@ -238,7 +254,7 @@ export const SignupPage: React.FC = () => {
       showToast({
         type: 'success',
         title: 'Welcome to Aqua Hobbyists Hub!',
-        message: 'Your buyer account is ready.',
+        message: 'Your buyer account is ready. You can now log in anytime with your mobile number and password.',
       });
       navigate('/account', { replace: true });
     } else {
@@ -249,12 +265,24 @@ export const SignupPage: React.FC = () => {
   // Submit Seller Application
   const handleSellerSubmit = async () => {
     setErrorMsg('');
+
+    if (!password || password.length < 6) {
+      setErrorMsg('Please choose a password with at least 6 characters.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMsg('Passwords do not match. Please check and re-enter.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     const res = await registerSeller({
       name: name.trim(),
       phone,
       email: email.trim(),
+      password,
       business_name: businessName.trim(),
       seller_type: sellerType,
       description: description.trim(),
@@ -596,6 +624,46 @@ export const SignupPage: React.FC = () => {
               />
             </div>
 
+            {/* Password Section */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
+                  Account Password <span className="text-cyanGlow">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Min. 6 characters"
+                    className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
+                  Confirm Password <span className="text-cyanGlow">*</span>
+                </label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-type password"
+                  className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white"
+                />
+              </div>
+            </div>
+
             {/* Location Choice */}
             <div className="p-4 rounded-2xl bg-ocean-900/60 border border-ocean-700/60 space-y-3">
               <div className="flex items-center justify-between">
@@ -824,10 +892,50 @@ export const SignupPage: React.FC = () => {
                   )}
                 </div>
 
+                {/* Seller Password Section */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
+                      Account Password <span className="text-cyanGlow">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Min. 6 characters"
+                        className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
+                      Confirm Password <span className="text-cyanGlow">*</span>
+                    </label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-type password"
+                      className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white"
+                    />
+                  </div>
+                </div>
+
                 <div className="pt-4">
                   <button
                     type="button"
-                    disabled={!name.trim() || !email.trim() || !phoneVerified}
+                    disabled={!name.trim() || !email.trim() || !phoneVerified || !password || password.length < 6 || password !== confirmPassword}
                     onClick={() => setSellerStep(2)}
                     className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 text-ocean-950 font-bold text-sm shadow-glow-emerald disabled:opacity-50 flex items-center justify-center gap-2"
                   >

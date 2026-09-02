@@ -10,6 +10,7 @@ export interface User {
   phone_verified: boolean;
   email?: string;
   email_verified: boolean;
+  password?: string;
   status: UserStatus;
   created_at: string;
   updated_at: string;

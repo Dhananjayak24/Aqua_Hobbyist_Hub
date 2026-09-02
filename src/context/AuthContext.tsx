@@ -16,12 +16,14 @@ interface AuthContextType {
   isSeller: boolean;
   isBuyer: boolean;
   isLoading: boolean;
+  loginWithPassword: (identifier: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
   loginWithPhone: (phone: string) => Promise<{ success: boolean; error?: string }>;
   loginAdmin: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   registerBuyer: (params: {
     name: string;
     phone: string;
     email?: string;
+    password?: string;
     district?: 'Dakshina Kannada' | 'Udupi';
     taluk?: string;
     locality?: string;
@@ -33,6 +35,7 @@ interface AuthContextType {
     name: string;
     phone: string;
     email: string;
+    password?: string;
     business_name: string;
     seller_type: SellerType;
     description: string;
@@ -113,6 +116,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(false);
   }, [loadUserData]);
 
+  const loginWithPassword = async (identifier: string, pass: string) => {
+    const res = await authService.loginWithPassword(identifier, pass);
+    if (res.success && res.user) {
+      loadUserData(res.user);
+      return { success: true, user: res.user };
+    }
+    return { success: false, error: res.error };
+  };
+
   const loginWithPhone = async (phone: string) => {
     const res = await authService.loginWithPhone(phone);
     if (res.success && res.user) {
@@ -172,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSeller,
         isBuyer,
         isLoading,
+        loginWithPassword,
         loginWithPhone,
         loginAdmin,
         registerBuyer,
