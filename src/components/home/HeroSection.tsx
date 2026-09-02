@@ -56,12 +56,12 @@ export const HeroSection: React.FC = () => {
   };
 
   return (
-    <section className="relative min-h-[88vh] flex items-center justify-center pt-8 pb-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
+    <section className="relative min-h-[88vh] flex items-center justify-center pt-8 pb-16 px-4 sm:px-6 lg:px-8 overflow-hidden isolate">
       {/* Background Video / Aquatic Backdrop */}
       <VideoBackground
         videoUrl="/assets/banner_video.mp4"
         posterUrl="/assets/other ornamental fishes.jpg"
-        overlayOpacity="bg-ocean-950/75"
+        overlayOpacity="bg-gradient-to-b from-ocean-950/60 via-ocean-950/30 to-ocean-950/80"
       />
 
       <div className="max-w-5xl mx-auto w-full text-center relative z-10 space-y-8">
