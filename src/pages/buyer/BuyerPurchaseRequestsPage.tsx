@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
 import { useAuth } from '../../context/AuthContext';
-import { PurchaseRequestStatus, PURCHASE_REQUEST_STATUS_LABELS } from '../../types/purchaseRequest';
+import { PurchaseRequest, PurchaseRequestStatus, PURCHASE_REQUEST_STATUS_LABELS } from '../../types/purchaseRequest';
 import { UNIT_TYPE_LABELS } from '../../types/listing';
 import {
   ArrowLeft,
@@ -19,8 +20,35 @@ export const BuyerPurchaseRequestsPage: React.FC = () => {
   const { user } = useAuth();
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [requestsList, setRequestsList] = useState<PurchaseRequest[]>([]);
 
-  const requests = user ? dbService.getPurchaseRequests({ buyerId: user.id }) : [];
+  const refreshRequests = useCallback(() => {
+    if (!user) return;
+    setRequestsList(dbService.getPurchaseRequests({ buyerId: user.id }));
+  }, [user]);
+
+  useEffect(() => {
+    refreshRequests();
+
+    if (!user) return;
+
+    // Realtime channel subscription for instant status transitions
+    const unsubscribe = realtimeService.subscribeToBuyerPurchaseRequests(user.id, (updatedReq) => {
+      setRequestsList((prev) => {
+        const index = prev.findIndex((r) => r.id === updatedReq.id || r.public_request_id === updatedReq.public_request_id);
+        if (index >= 0) {
+          const updated = [...prev];
+          updated[index] = updatedReq;
+          return updated;
+        }
+        return [updatedReq, ...prev];
+      });
+    });
+
+    return () => unsubscribe();
+  }, [user, refreshRequests]);
+
+  const requests = requestsList;
 
   const filteredRequests = requests.filter((req) => {
     if (selectedStatus !== 'ALL' && req.status !== selectedStatus) return false;

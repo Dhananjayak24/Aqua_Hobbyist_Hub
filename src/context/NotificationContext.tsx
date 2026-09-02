@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { NotificationItem } from '../types/notification';
 import { dbService } from '../services/dbService';
+import { realtimeService } from '../services/realtimeService';
 import { useAuth } from './AuthContext';
 
 interface NotificationContextType {
@@ -30,9 +31,25 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   useEffect(() => {
     refreshNotifications();
-    const interval = setInterval(refreshNotifications, 10000);
-    return () => clearInterval(interval);
-  }, [refreshNotifications]);
+
+    if (!user) return;
+
+    // Supabase Realtime Subscription for instantaneous notifications
+    const unsubscribe = realtimeService.subscribeToNotifications(user.id, role, (newNotif) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n.id === newNotif.id)) return prev;
+        return [newNotif, ...prev];
+      });
+    });
+
+    // Fallback polling every 20s
+    const interval = setInterval(refreshNotifications, 20000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(interval);
+    };
+  }, [user, role, refreshNotifications]);
 
   const markAsRead = (id: string) => {
     dbService.markNotificationAsRead(id);

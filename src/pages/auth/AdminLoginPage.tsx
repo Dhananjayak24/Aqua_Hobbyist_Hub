@@ -8,10 +8,10 @@ export const AdminLoginPage: React.FC = () => {
   const { loginAdmin, isAuthenticated, role } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
-
   const isDev = Boolean((import.meta as any).env?.DEV);
-  const [email, setEmail] = useState(isDev ? 'admin@aquakudla.com' : '');
-  const [password, setPassword] = useState(isDev ? 'admin123' : '');
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 

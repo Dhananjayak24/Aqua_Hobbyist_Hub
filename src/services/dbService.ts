@@ -49,6 +49,7 @@ import {
   SEED_REQUEST_REPORTS,
   SEED_ANALYTICS_EVENTS,
 } from './seedData';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
 const STORAGE_KEYS = {
   USERS: 'ahh_users',
@@ -514,6 +515,68 @@ class DatabaseService {
 
     localStorage.setItem(DB_VERSION_KEY, '8.0.0');
     this.initialized = true;
+
+    // Trigger non-blocking cloud sync if Supabase is active
+    if (isSupabaseConfigured()) {
+      this.syncWithSupabase().catch((e) => console.warn('Background Supabase sync notice:', e));
+    }
+  }
+
+  // ================= CLOUD SYNCHRONIZATION (PHASE 9A) =================
+  public async syncWithSupabase(): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) {
+      return { success: false, error: 'Supabase is not configured' };
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return { success: false, error: 'Supabase client unavailable' };
+
+    try {
+      // Sync categories
+      const { data: remoteCategories } = await supabase.from('categories').select('*').order('display_order');
+      if (remoteCategories && remoteCategories.length > 0) {
+        setItem(STORAGE_KEYS.CATEGORIES, remoteCategories);
+      }
+
+      // Sync locations
+      const { data: remoteLocations } = await supabase.from('locations').select('*');
+      if (remoteLocations && remoteLocations.length > 0) {
+        setItem(STORAGE_KEYS.LOCATIONS, remoteLocations);
+      }
+
+      // Sync species
+      const { data: remoteSpecies } = await supabase.from('species').select('*').order('display_order');
+      if (remoteSpecies && remoteSpecies.length > 0) {
+        setItem(STORAGE_KEYS.SPECIES, remoteSpecies);
+      }
+
+      // Sync varieties
+      const { data: remoteVarieties } = await supabase.from('varieties').select('*').order('display_order');
+      if (remoteVarieties && remoteVarieties.length > 0) {
+        setItem(STORAGE_KEYS.VARIETIES, remoteVarieties);
+      }
+
+      // Sync listings
+      const { data: remoteListings } = await supabase.from('listings').select('*').eq('is_deleted', false);
+      if (remoteListings && remoteListings.length > 0) {
+        const localListings = this.getListings();
+        const mergedListings = [...localListings];
+        remoteListings.forEach((rl: any) => {
+          const idx = mergedListings.findIndex((l) => l.id === rl.id || (rl.legacy_id && l.id === rl.legacy_id));
+          if (idx >= 0) {
+            mergedListings[idx] = { ...mergedListings[idx], ...rl };
+          } else {
+            mergedListings.push(rl);
+          }
+        });
+        setItem(STORAGE_KEYS.LISTINGS, mergedListings);
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      console.warn('Supabase sync error:', err);
+      return { success: false, error: err?.message || 'Sync failed' };
+    }
   }
 
   // ================= USERS =================
@@ -542,6 +605,27 @@ class DatabaseService {
       users.push(user);
     }
     setItem(STORAGE_KEYS.USERS, users);
+
+    // Persist to Supabase if active
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('users').upsert({
+          legacy_id: user.id,
+          role: user.role,
+          name: user.name,
+          phone: user.phone,
+          phone_verified: user.phone_verified ?? false,
+          email: user.email || null,
+          email_verified: user.email_verified ?? false,
+          status: user.status || 'ACTIVE',
+          last_login_at: user.last_login_at || null,
+          updated_at: new Date().toISOString(),
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase user upsert error:', error);
+        });
+      }
+    }
   }
 
   public suspendUser(userId: string, adminId: string, adminName: string, reason: string): boolean {
@@ -645,6 +729,24 @@ class DatabaseService {
       buyers.push(buyer);
     }
     setItem(STORAGE_KEYS.BUYERS, buyers);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('buyer_profiles').upsert({
+          user_id: buyer.user_id,
+          district: buyer.district || null,
+          taluk: buyer.taluk || null,
+          locality: buyer.locality || null,
+          pincode: buyer.pincode || null,
+          latitude: buyer.latitude || null,
+          longitude: buyer.longitude || null,
+          updated_at: new Date().toISOString(),
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase buyer profile upsert error:', error);
+        });
+      }
+    }
   }
 
   // ================= SELLERS =================
@@ -669,6 +771,52 @@ class DatabaseService {
       sellers.push(seller);
     }
     setItem(STORAGE_KEYS.SELLERS, sellers);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('seller_profiles').upsert({
+          legacy_id: seller.user_id,
+          user_id: seller.user_id,
+          business_name: seller.business_name,
+          seller_type: seller.seller_type,
+          description: seller.description || '',
+          phone: seller.phone,
+          email: seller.email || '',
+          district: seller.district,
+          taluk: seller.taluk,
+          town: seller.town || '',
+          locality: seller.locality,
+          address: seller.address,
+          location_id: seller.location_id || null,
+          latitude: seller.latitude || null,
+          longitude: seller.longitude || null,
+          business_image: seller.business_image || null,
+          gst_number: seller.gst_number || null,
+          pan_number: seller.pan_number || null,
+          website: seller.website || null,
+          instagram: seller.instagram || null,
+          facebook: seller.facebook || null,
+          whatsapp: seller.whatsapp || null,
+          years_of_experience: seller.years_of_experience || 0,
+          delivery_radius: seller.delivery_radius || 15,
+          pickup_available: seller.pickup_available ?? true,
+          delivery_available: seller.delivery_available ?? true,
+          service_radius: seller.service_radius || 15,
+          status: seller.status || 'PENDING',
+          verification_notes: seller.verification_notes || null,
+          rejection_reason: seller.rejection_reason || null,
+          suspension_reason: seller.suspension_reason || null,
+          suspension_type: seller.suspension_type || null,
+          is_deleted: seller.is_deleted ?? false,
+          rating_avg: (seller as any).rating_avg || 5.0,
+          review_count: (seller as any).review_count || 0,
+          updated_at: new Date().toISOString(),
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase seller profile upsert error:', error);
+        });
+      }
+    }
   }
 
   public findPotentialDuplicateSellers(seller: Partial<SellerProfile>): SellerProfile[] {
@@ -1130,6 +1278,43 @@ class DatabaseService {
       listings.unshift(listing);
     }
     setItem(STORAGE_KEYS.LISTINGS, listings);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('listings').upsert({
+          legacy_id: listing.id,
+          seller_id: listing.seller_id,
+          category_id: listing.category_id,
+          species_id: listing.species_id || null,
+          variety_id: listing.variety_id || null,
+          title: listing.title,
+          description: listing.description,
+          original_price: listing.original_price || null,
+          selling_price: listing.selling_price,
+          stock_quantity: listing.stock_quantity ?? 1,
+          unit_type: listing.unit_type || 'PAIR',
+          images: listing.images || [],
+          video_url: listing.video_url || null,
+          is_boosted: listing.is_boosted ?? false,
+          status: listing.status || 'PENDING_REVIEW',
+          location_id: listing.location_id,
+          district: listing.district || null,
+          taluk: listing.taluk || null,
+          town: listing.town || null,
+          locality: listing.locality || null,
+          latitude: listing.latitude || null,
+          longitude: listing.longitude || null,
+          is_deleted: listing.is_deleted ?? false,
+          deleted_at: listing.deleted_at || null,
+          deleted_by: listing.deleted_by || null,
+          views_count: listing.views_count || 0,
+          updated_at: new Date().toISOString(),
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase listing upsert error:', error);
+        });
+      }
+    }
   }
 
   // Major vs Minor Edit Protection
@@ -2326,6 +2511,44 @@ class DatabaseService {
     all.unshift(newRequest);
     setItem(STORAGE_KEYS.PURCHASE_REQUESTS, all);
 
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('purchase_requests').upsert({
+          legacy_id: newRequest.id,
+          public_request_id: newRequest.public_request_id,
+          listing_id: newRequest.listing_id,
+          seller_id: newRequest.seller_id,
+          seller_name: newRequest.seller_name,
+          seller_phone: newRequest.seller_phone || null,
+          buyer_id: newRequest.buyer_id,
+          buyer_name: newRequest.buyer_name,
+          buyer_phone: newRequest.buyer_phone || null,
+          buyer_email: newRequest.buyer_email || null,
+          product_title: newRequest.product_title,
+          product_image: newRequest.product_image,
+          category_id: newRequest.category_id,
+          species_id: newRequest.species_id || null,
+          variety_id: newRequest.variety_id || null,
+          unit_type: newRequest.unit_type,
+          quantity: newRequest.quantity,
+          price_at_request: newRequest.price_at_request,
+          original_price_at_request: newRequest.original_price_at_request || null,
+          discount_at_request: newRequest.discount_at_request || null,
+          buyer_location_id: newRequest.buyer_location_id || null,
+          buyer_district: newRequest.buyer_district || null,
+          buyer_taluk: newRequest.buyer_taluk || null,
+          buyer_locality: newRequest.buyer_locality || null,
+          buyer_message: newRequest.buyer_message || null,
+          status: newRequest.status,
+          timeline: newRequest.timeline as any,
+          updated_at: newRequest.updated_at,
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase purchase request create error:', error);
+        });
+      }
+    }
+
     // Notify seller
     this.createNotification({
       recipient_user_id: payload.seller_id,
@@ -2381,6 +2604,27 @@ class DatabaseService {
     });
 
     setItem(STORAGE_KEYS.PURCHASE_REQUESTS, all);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any).from('purchase_requests').update({
+          status: req.status,
+          seller_viewed_at: req.seller_viewed_at || null,
+          seller_response_at: req.seller_response_at || null,
+          seller_response_note: req.seller_response_note || null,
+          rejection_reason: req.rejection_reason || null,
+          cancellation_reason: req.cancellation_reason || null,
+          cancelled_by: req.cancelled_by || null,
+          completed_at: req.completed_at || null,
+          cancelled_at: req.cancelled_at || null,
+          timeline: req.timeline as any,
+          updated_at: timestamp,
+        }).or(`id.eq.${id},legacy_id.eq.${id}`).then(({ error }: any) => {
+          if (error) console.warn('Supabase purchase request update error:', error);
+        });
+      }
+    }
 
     // Notifications
     if (status === 'ACCEPTED') {
@@ -3009,6 +3253,35 @@ class DatabaseService {
     promotions.unshift(newPromotion);
     setItem(STORAGE_KEYS.PROMOTIONS, promotions);
 
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('promotions').upsert({
+          legacy_id: newPromotion.id,
+          seller_id: newPromotion.seller_id,
+          listing_id: newPromotion.listing_id || null,
+          package_id: (newPromotion as any).package_id || null,
+          promotion_type: newPromotion.promotion_type,
+          placement: newPromotion.placement,
+          duration_days: newPromotion.duration_days,
+          requested_amount_inr: newPromotion.requested_amount_inr,
+          approved_amount_inr: newPromotion.approved_amount_inr || 0,
+          discount_inr: newPromotion.discount_inr || 0,
+          is_free_grant: newPromotion.is_free_grant ?? false,
+          payment_status: newPromotion.payment_status || 'PENDING',
+          payment_reference: newPromotion.payment_reference || null,
+          status: newPromotion.status || 'REQUESTED',
+          priority: newPromotion.priority || 5,
+          start_at: newPromotion.start_at || null,
+          end_at: newPromotion.end_at || null,
+          seller_note: newPromotion.seller_note || null,
+          updated_at: newPromotion.updated_at,
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase promotion create error:', error);
+        });
+      }
+    }
+
     this.logPromotionAudit(
       newId,
       'PROMOTION_REQUESTED',
@@ -3049,6 +3322,33 @@ class DatabaseService {
 
     promotions[index] = updatedRecord;
     setItem(STORAGE_KEYS.PROMOTIONS, promotions);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any).from('promotions').update({
+          approved_amount_inr: updatedRecord.approved_amount_inr,
+          discount_inr: updatedRecord.discount_inr,
+          is_free_grant: updatedRecord.is_free_grant,
+          payment_status: updatedRecord.payment_status,
+          payment_reference: updatedRecord.payment_reference || null,
+          payment_notes: updatedRecord.payment_notes || null,
+          payment_confirmed_at: updatedRecord.payment_confirmed_at || null,
+          payment_confirmed_by: updatedRecord.payment_confirmed_by || null,
+          status: updatedRecord.status,
+          priority: updatedRecord.priority,
+          start_at: updatedRecord.start_at || null,
+          end_at: updatedRecord.end_at || null,
+          admin_notes: updatedRecord.admin_notes || null,
+          rejection_reason: updatedRecord.rejection_reason || null,
+          approved_by: updatedRecord.approved_by || null,
+          approved_at: updatedRecord.approved_at || null,
+          updated_at: updatedRecord.updated_at,
+        }).or(`id.eq.${id},legacy_id.eq.${id}`).then(({ error }: any) => {
+          if (error) console.warn('Supabase promotion update error:', error);
+        });
+      }
+    }
 
     if (updates.status && updates.status !== old.status) {
       this.logPromotionAudit(
@@ -3283,6 +3583,27 @@ class DatabaseService {
     };
     records.unshift(newRecord);
     setItem(STORAGE_KEYS.REVENUE_RECORDS, records);
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.from('revenue_records').insert({
+          legacy_id: newRecord.id,
+          invoice_number: newRecord.invoice_number,
+          promotion_id: newRecord.promotion_id || null,
+          seller_id: newRecord.seller_id,
+          amount_inr: newRecord.amount_inr,
+          payment_method: 'MANUAL_UPI',
+          payment_reference: newRecord.reference_note || 'UPI_OFFLINE',
+          payment_status: newRecord.payment_status,
+          revenue_source: newRecord.revenue_source || 'PROMOTION',
+          issued_at: newRecord.recorded_at,
+        } as any).then(({ error }) => {
+          if (error) console.warn('Supabase revenue record insert error:', error);
+        });
+      }
+    }
+
     return newRecord;
   }
 

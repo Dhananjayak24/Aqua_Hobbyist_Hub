@@ -69,7 +69,7 @@ export const LoginPage: React.FC = () => {
     }
 
     setIsVerifying(true);
-    const otpRes = authService.verifyOtp(phone, otpCode);
+    const otpRes = await authService.verifyOtp(phone, otpCode);
 
     if (!otpRes.success) {
       setIsVerifying(false);

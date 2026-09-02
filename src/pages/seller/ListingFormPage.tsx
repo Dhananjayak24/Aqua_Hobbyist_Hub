@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { StorageService } from '../../services/storageService';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Listing, ListingUnitType, UNIT_TYPE_LABELS } from '../../types/listing';
@@ -13,6 +14,8 @@ import {
   Trash2,
   Info,
   Save,
+  Upload,
+  Loader2,
 } from 'lucide-react';
 
 export const ListingFormPage: React.FC = () => {
@@ -156,6 +159,48 @@ export const ListingFormPage: React.FC = () => {
     status: 'PENDING_REVIEW',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
+  };
+
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    setIsUploadingImage(true);
+
+    const res = await StorageService.uploadImage(file, {
+      bucket: 'listing-media',
+      sellerId: user?.id,
+      listingId: id,
+    });
+
+    setIsUploadingImage(false);
+
+    if (res.success && res.url) {
+      setImages((prev) => {
+        // If only placeholder was there, replace it
+        if (prev.length === 1 && prev[0] === '/assets/other ornamental fishes.jpg') {
+          return [res.url!];
+        }
+        return [...prev, res.url!];
+      });
+      showToast({
+        type: 'success',
+        title: 'Photo Uploaded! 📸',
+        message: 'Your product image has been optimized (WebP) and uploaded to cloud storage.',
+      });
+    } else {
+      showToast({
+        type: 'error',
+        title: 'Upload Failed',
+        message: res.error || 'Failed to upload photo. Please check image format.',
+      });
+    }
+
+    // Reset input
+    e.target.value = '';
   };
 
   const handleAddPresetImage = (url: string) => {
@@ -748,6 +793,38 @@ export const ListingFormPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* Direct Cloud File Upload Dropzone */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-ocean-900 to-ocean-950 border-2 border-dashed border-cyanGlow/40 hover:border-cyanGlow transition-colors text-center space-y-2">
+              <input
+                type="file"
+                id="listing-image-file-input"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleFileUpload}
+                disabled={isUploadingImage}
+                className="hidden"
+              />
+              <label
+                htmlFor="listing-image-file-input"
+                className={`cursor-pointer inline-flex flex-col items-center justify-center gap-1.5 ${
+                  isUploadingImage ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                <div className="w-10 h-10 rounded-full bg-cyan-950/80 border border-cyanGlow/50 flex items-center justify-center text-cyanGlow shadow-glow-cyan">
+                  {isUploadingImage ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="text-xs font-bold text-white">
+                  {isUploadingImage ? 'Uploading & Optimizing to Cloud...' : 'Click to Upload Stock Photos from Device'}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Auto-compressed to high-resolution WebP • Max 5MB (JPG, PNG, WebP)
+                </p>
+              </label>
             </div>
 
             {/* Choose from local catalog presets */}

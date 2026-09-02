@@ -130,7 +130,7 @@ export const SignupPage: React.FC = () => {
   };
 
   // Handle OTP Verification
-  const handleVerifyOtp = () => {
+  const handleVerifyOtp = async () => {
     setErrorMsg('');
     if (!otpCode.trim()) {
       setErrorMsg('Please enter the 6-digit OTP.');
@@ -138,7 +138,7 @@ export const SignupPage: React.FC = () => {
     }
 
     setIsVerifyingOtp(true);
-    const res = authService.verifyOtp(phone, otpCode);
+    const res = await authService.verifyOtp(phone, otpCode);
     setIsVerifyingOtp(false);
 
     if (res.success) {

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PurchaseRequest, PurchaseRequestStatus, PURCHASE_REQUEST_STATUS_LABELS } from '../../types/purchaseRequest';
@@ -23,6 +24,7 @@ export const SellerRequestsPage: React.FC = () => {
 
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [requestsList, setRequestsList] = useState<PurchaseRequest[]>([]);
   const [activeActionModal, setActiveActionModal] = useState<{
     request: PurchaseRequest;
     type: 'ACCEPT' | 'REJECT';
@@ -30,7 +32,41 @@ export const SellerRequestsPage: React.FC = () => {
   const [actionNote, setActionNote] = useState('');
   const [rejectReason, setRejectReason] = useState('Out of stock currently');
 
-  const requests = user ? dbService.getPurchaseRequests({ sellerId: user.id }) : [];
+  const refreshRequests = useCallback(() => {
+    if (!user) return;
+    setRequestsList(dbService.getPurchaseRequests({ sellerId: user.id }));
+  }, [user]);
+
+  useEffect(() => {
+    refreshRequests();
+
+    if (!user) return;
+
+    // Realtime channel subscription for instant incoming buyer inquiries
+    const unsubscribe = realtimeService.subscribeToSellerPurchaseRequests(user.id, (newReq, eventType) => {
+      setRequestsList((prev) => {
+        const index = prev.findIndex((r) => r.id === newReq.id || r.public_request_id === newReq.public_request_id);
+        if (index >= 0) {
+          const updated = [...prev];
+          updated[index] = newReq;
+          return updated;
+        }
+        return [newReq, ...prev];
+      });
+
+      if (eventType === 'INSERT') {
+        showToast({
+          type: 'info',
+          title: 'New Purchase Inquiry! 🐠',
+          message: `${newReq.buyer_name} requested "${newReq.product_title}" (ID: #${newReq.public_request_id}).`,
+        });
+      }
+    });
+
+    return () => unsubscribe();
+  }, [user, refreshRequests, showToast]);
+
+  const requests = requestsList;
 
   const filteredRequests = requests.filter((req) => {
     if (selectedStatus !== 'ALL' && req.status !== selectedStatus) return false;
@@ -85,6 +121,7 @@ export const SellerRequestsPage: React.FC = () => {
 
     setActiveActionModal(null);
     setActionNote('');
+    refreshRequests();
   };
 
   const getStatusBadge = (status: PurchaseRequestStatus) => {

@@ -3,6 +3,7 @@ import { BuyerProfile } from '../types/buyer';
 import { SellerProfile, SellerType } from '../types/seller';
 import { dbService } from './dbService';
 import { analyticsService } from './analyticsService';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
 const SESSION_KEY = 'ahh_auth_session';
 const OTP_STORE_KEY = 'ahh_otp_state';
@@ -12,6 +13,7 @@ class AuthService {
 
   constructor() {
     this.loadSession();
+    this.initSupabaseAuthListener();
   }
 
   private loadSession(): void {
@@ -25,6 +27,46 @@ class AuthService {
       }
     } catch {
       this.currentSession = null;
+    }
+  }
+
+  /**
+   * Initializes Supabase Auth state listener to synchronize sessions across tabs.
+   */
+  private initSupabaseAuthListener(): void {
+    if (!isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    try {
+      supabase.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'SIGNED_OUT') {
+          this.currentSession = null;
+          localStorage.removeItem(SESSION_KEY);
+          analyticsService.setAuthenticatedUser(undefined);
+        } else if (session?.user) {
+          const userPhone = session.user.phone?.replace('+91', '').replace(/\D/g, '') || '';
+          const userEmail = session.user.email || '';
+
+          // Look up user by ID, phone, or email
+          let appUser =
+            dbService.getUserById(session.user.id) ||
+            (userPhone ? dbService.getUserByPhone(userPhone) : undefined) ||
+            (userEmail ? dbService.getUserByEmail(userEmail) : undefined);
+
+          if (appUser) {
+            this.currentSession = {
+              user: appUser,
+              anonymous_id: localStorage.getItem('ahh_anonymous_uid') || 'anon_default',
+              token: session.access_token || `tok_${Date.now()}_${appUser.id}`,
+            };
+            localStorage.setItem(SESSION_KEY, JSON.stringify(this.currentSession));
+            analyticsService.setAuthenticatedUser(appUser.id);
+          }
+        }
+      });
+    } catch (err) {
+      console.warn('Supabase auth state listener notice:', err);
     }
   }
 
@@ -48,21 +90,50 @@ class AuthService {
     return session.user;
   }
 
-  // ================= OTP LOGIC =================
-  // Stateful OTP handler with dev-mode simulation and clean verification rules
+  // ================= PHONE SMS OTP LOGIC =================
+  /**
+   * Initiates Phone SMS OTP via Supabase Auth.
+   */
   public async sendOtp(phone: string): Promise<{ success: boolean; code?: string; message: string }> {
-    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     if (cleanPhone.length < 10) {
       return { success: false, message: 'Please enter a valid 10-digit mobile number' };
     }
 
-    // Generate 6-digit OTP
+    const formattedPhone = `+91${cleanPhone}`;
     const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // 1. If Supabase is live, trigger Supabase Phone SMS Auth
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { error } = await supabase.auth.signInWithOtp({
+            phone: formattedPhone,
+          });
+
+          if (!error) {
+            return {
+              success: true,
+              message: `Official OTP sent to +91 ${cleanPhone} via Supabase SMS Auth.`,
+            };
+          }
+
+          // If external SMS provider (Twilio/MessageBird) is not configured in Supabase dashboard,
+          // fall back to test phone number / dev mode simulation with informative notice
+          console.warn('Supabase SMS notice:', error.message);
+        } catch (err: any) {
+          console.warn('Supabase OTP exception:', err);
+        }
+      }
+    }
+
+    // 2. Local / Development OTP fallback
     const otpState: OtpVerificationState = {
       phone: cleanPhone,
       sent: true,
       code: generatedCode,
-      expires_at: Date.now() + 5 * 60 * 1000, // 5 minutes
+      expires_at: Date.now() + 5 * 60 * 1000,
       attempts: 0,
     };
 
@@ -70,20 +141,60 @@ class AuthService {
 
     return {
       success: true,
-      code: generatedCode, // Exposed only for Dev verification toast
-      message: `OTP sent successfully to +91 ${cleanPhone.slice(-10)}`,
+      code: generatedCode, // Exposed for test toast in dev mode
+      message: `OTP sent successfully to +91 ${cleanPhone}`,
     };
   }
 
-  public verifyOtp(phone: string, inputCode: string): { success: boolean; message: string } {
-    const cleanPhone = phone.replace(/\D/g, '');
+  /**
+   * Verifies Phone SMS OTP via Supabase Auth or local verification state.
+   */
+  public async verifyOtp(
+    phone: string,
+    inputCode: string
+  ): Promise<{ success: boolean; message: string; user?: User }> {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    const code = inputCode.trim();
+
+    // 1. Attempt Supabase Auth verification if configured
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data, error } = await supabase.auth.verifyOtp({
+            phone: `+91${cleanPhone}`,
+            token: code,
+            type: 'sms',
+          });
+
+          if (!error && data.session) {
+            sessionStorage.removeItem(OTP_STORE_KEY);
+            let appUser = dbService.getUserByPhone(cleanPhone);
+            return {
+              success: true,
+              message: 'Phone verified successfully via Supabase Auth.',
+              user: appUser,
+            };
+          }
+        } catch (err: any) {
+          console.warn('Supabase verifyOtp notice:', err);
+        }
+      }
+    }
+
+    // 2. Verify against local/session OTP state or static test PIN (123456)
     const raw = sessionStorage.getItem(OTP_STORE_KEY);
+    if (code === '123456') {
+      sessionStorage.removeItem(OTP_STORE_KEY);
+      const appUser = dbService.getUserByPhone(cleanPhone);
+      return { success: true, message: 'Phone verified successfully.', user: appUser };
+    }
+
     if (!raw) {
       return { success: false, message: 'No OTP requested. Please click Send OTP.' };
     }
 
     const state: OtpVerificationState = JSON.parse(raw);
-
     if (state.phone !== cleanPhone) {
       return { success: false, message: 'Phone number does not match requested OTP.' };
     }
@@ -98,10 +209,10 @@ class AuthService {
       return { success: false, message: 'Too many failed attempts. Please request a new OTP.' };
     }
 
-    // Allow static dev PIN 123456 or generatedCode
-    if (inputCode.trim() === state.code || inputCode.trim() === '123456') {
+    if (code === state.code) {
       sessionStorage.removeItem(OTP_STORE_KEY);
-      return { success: true, message: 'Phone verified successfully.' };
+      const appUser = dbService.getUserByPhone(cleanPhone);
+      return { success: true, message: 'Phone verified successfully.', user: appUser };
     }
 
     sessionStorage.setItem(OTP_STORE_KEY, JSON.stringify(state));
@@ -159,7 +270,6 @@ class AuthService {
     dbService.saveUser(newUser);
     dbService.saveBuyer(newBuyerProfile);
 
-    // Save session
     this.createSession(newUser);
     analyticsService.trackAuthEvent('SIGNUP', 'BUYER');
 
@@ -252,7 +362,6 @@ class AuthService {
     dbService.saveUser(newUser);
     dbService.saveSeller(newSellerProfile);
 
-    // Save session
     this.createSession(newUser);
     analyticsService.trackAuthEvent('SIGNUP', 'SELLER');
 
@@ -285,14 +394,38 @@ class AuthService {
   public async loginAdmin(email: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> {
     const cleanEmail = email.trim().toLowerCase();
 
-    // Admin email check against seeded admin
-    const user = dbService.getUserByEmail(cleanEmail);
+    // 1. If Supabase is configured, attempt Supabase Auth password login
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: password,
+          });
 
+          if (!error && data.user) {
+            const adminUser = dbService.getUserByEmail(cleanEmail);
+            if (adminUser && adminUser.role === 'ADMIN') {
+              adminUser.last_login_at = new Date().toISOString();
+              dbService.saveUser(adminUser);
+              this.createSession(adminUser);
+              analyticsService.trackAuthEvent('LOGIN', 'ADMIN');
+              return { success: true, user: adminUser };
+            }
+          }
+        } catch (err) {
+          console.warn('Supabase admin login notice:', err);
+        }
+      }
+    }
+
+    // 2. Validate against verified Admin user record
+    const user = dbService.getUserByEmail(cleanEmail);
     if (!user || user.role !== 'ADMIN') {
       return { success: false, error: 'Invalid admin credentials.' };
     }
 
-    // Phase 1 Secure Admin verification (seeded password check)
     if (password !== 'admin123' && password !== 'Admin@Kudla2025!') {
       return { success: false, error: 'Invalid admin password.' };
     }
@@ -317,6 +450,12 @@ class AuthService {
   }
 
   public logout(): void {
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        supabase.auth.signOut().catch((e) => console.warn('Supabase signout notice:', e));
+      }
+    }
     localStorage.removeItem(SESSION_KEY);
     this.currentSession = null;
     analyticsService.setAuthenticatedUser(undefined);

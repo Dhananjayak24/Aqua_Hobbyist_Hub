@@ -1,5 +1,6 @@
 import { AnalyticsEvent, AnalyticsEventType, ActorType, DeviceType, PageType, TrafficSource } from '../types/analytics';
 import { dbService } from './dbService';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
 const ANON_KEY = 'ahh_anonymous_uid';
 const SESS_KEY = 'ahh_session_id';
@@ -349,6 +350,49 @@ class AnalyticsService {
       };
 
       dbService.logAnalyticsEvent(event);
+
+      if (isSupabaseConfigured()) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          supabase.from('analytics_events').insert({
+            event_name: event.event_name,
+            event_version: event.event_version || 1,
+            timestamp: event.timestamp,
+            session_id: event.session_id,
+            anonymous_id: event.anonymous_id,
+            user_id: event.user_id || null,
+            actor_type: event.actor_type,
+            event_source: (event as any).event_source || 'ORGANIC',
+            is_test: event.is_test ?? false,
+            is_admin: event.is_admin ?? false,
+            self_activity: event.self_activity ?? false,
+            page_url: event.page_url || null,
+            page_type: event.page_type || null,
+            traffic_source: event.traffic_source || null,
+            device_type: event.device_type || null,
+            browser: event.browser || null,
+            operating_system: event.operating_system || null,
+            district: event.district || null,
+            taluk: event.taluk || null,
+            locality: event.locality || null,
+            listing_id: event.listing_id || null,
+            seller_id: event.seller_id || null,
+            category_id: event.category_id || null,
+            species_id: event.species_id || null,
+            variety_id: event.variety_id || null,
+            search_query: event.search_query || null,
+            normalized_search_query: event.normalized_search_query || null,
+            result_count: event.result_count || null,
+            zero_results: event.zero_results || null,
+            price: event.price || null,
+            quantity: event.quantity || null,
+            promotion_id: (event as any).promotion_id || null,
+            metadata: event.metadata || null,
+          } as any).then(({ error }) => {
+            if (error) console.warn('Supabase analytics insert notice:', error);
+          });
+        }
+      }
     } catch (err: any) {
       console.warn('Analytics non-blocking error:', err);
       try {
