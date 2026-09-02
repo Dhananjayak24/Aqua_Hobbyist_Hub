@@ -1,10 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { SEED_CATEGORIES } from '../../services/seedData';
 import { Fish, SlidersHorizontal, Utensils, Leaf, Wrench, ArrowUpRight } from 'lucide-react';
 
 export const CategoryGrid: React.FC = () => {
-  const categories = dbService.getCategories().filter((c) => c.active);
+  const loadedCategories = dbService.getCategories().filter((c) => c.active);
+  const categories = loadedCategories.length > 0 ? loadedCategories : SEED_CATEGORIES;
 
   const getCategoryImage = (slug: string, fallbackUrl?: string) => {
     if (fallbackUrl) return fallbackUrl;
@@ -60,26 +62,16 @@ export const CategoryGrid: React.FC = () => {
 
   return (
     <section className="py-12 sm:py-16 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full box-border overflow-hidden">
-      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between mb-8 sm:mb-10 gap-3">
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 sm:px-3 py-1 rounded-full border border-aqua-500/30">
-            Marketplace Catalog
-          </span>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white mt-2 font-heading">
-            Browse by Category
-          </h2>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Everything your aquarium needs, sourced locally from Dakshina Kannada & Udupi specialists
-          </p>
-        </div>
-
-        <Link
-          to="/fish"
-          className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyanGlow hover:text-white transition-colors"
-        >
-          <span>View All Categories</span>
-          <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-        </Link>
+      <div className="mb-8 sm:mb-10 text-left">
+        <span className="text-[10px] sm:text-xs uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 sm:px-3 py-1 rounded-full border border-aqua-500/30">
+          Marketplace Catalog
+        </span>
+        <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white mt-2 font-heading">
+          Browse by Category
+        </h2>
+        <p className="text-slate-400 text-xs sm:text-sm mt-1">
+          Everything your aquarium needs, sourced locally from Dakshina Kannada & Udupi specialists
+        </p>
       </div>
 
       {/* 2-Columns on Mobile, 5-Columns on Desktop */}

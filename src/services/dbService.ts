@@ -1144,7 +1144,12 @@ class DatabaseService {
 
   // ================= CATEGORIES =================
   public getCategories(): Category[] {
-    return getItem<Category[]>(STORAGE_KEYS.CATEGORIES, []);
+    const cats = getItem<Category[]>(STORAGE_KEYS.CATEGORIES, []);
+    if (!cats || cats.length === 0) {
+      setItem(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES);
+      return SEED_CATEGORIES;
+    }
+    return cats;
   }
 
   public getCategoryBySlug(slug: string): Category | undefined {
