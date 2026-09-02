@@ -1,10 +1,32 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { SEED_SPECIES } from '../../services/seedData';
 import { ArrowRight, Sparkles } from 'lucide-react';
 
 export const FeaturedFish: React.FC = () => {
   const speciesList = dbService.getSpecies().slice(0, 6);
+
+  const getSpeciesImage = (sp: { id: string; name: string; image_url?: string }) => {
+    if (sp.image_url && !sp.image_url.includes('other ornamental fishes')) {
+      return sp.image_url;
+    }
+    const seed = SEED_SPECIES.find(
+      (s) => s.id === sp.id || s.name.toLowerCase() === sp.name.toLowerCase()
+    );
+    if (seed && seed.image_url) {
+      return seed.image_url;
+    }
+    const fallbackMap: Record<string, string> = {
+      sp_01: '/assets/guppy.jpg',
+      sp_02: '/assets/Betta.jpg',
+      sp_03: '/assets/Molly.jpg',
+      sp_04: '/assets/Platy.jpg',
+      sp_05: '/assets/Swordtail.jpg',
+      sp_06: '/assets/Angelfish.jpg',
+    };
+    return fallbackMap[sp.id] || '/assets/guppy.jpg';
+  };
 
   return (
     <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-ocean-800/60">
@@ -38,6 +60,8 @@ export const FeaturedFish: React.FC = () => {
             .getApprovedPublicListings()
             .filter((l) => l.species_id === sp.id).length;
 
+          const speciesImg = getSpeciesImage(sp);
+
           return (
             <Link
               key={sp.id}
@@ -47,7 +71,7 @@ export const FeaturedFish: React.FC = () => {
               {/* Fish Image Card */}
               <div className="relative h-48 w-full overflow-hidden bg-ocean-900">
                 <img
-                  src={sp.image_url || '/assets/other ornamental fishes.jpg'}
+                  src={speciesImg}
                   alt={sp.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"

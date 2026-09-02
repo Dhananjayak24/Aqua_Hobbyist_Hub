@@ -1215,7 +1215,18 @@ class DatabaseService {
 
   // ================= SPECIES & VARIETIES =================
   public getSpecies(): Species[] {
-    return getItem<Species[]>(STORAGE_KEYS.SPECIES, []);
+    const list = getItem<Species[]>(STORAGE_KEYS.SPECIES, []);
+    if (!list || list.length === 0) {
+      setItem(STORAGE_KEYS.SPECIES, SEED_SPECIES);
+      return SEED_SPECIES;
+    }
+    return list.map((sp) => {
+      const seed = SEED_SPECIES.find((s) => s.id === sp.id || s.name.toLowerCase() === sp.name.toLowerCase());
+      if (seed && (!sp.image_url || sp.image_url.includes('other ornamental fishes'))) {
+        return { ...sp, image_url: seed.image_url };
+      }
+      return sp;
+    });
   }
 
   public getSpeciesById(id: string): Species | undefined {
