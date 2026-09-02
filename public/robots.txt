@@ -1,0 +1,16 @@
+# Aqua Hobbyists Kudla — Search Engine Crawling Instructions
+User-agent: *
+Allow: /
+Allow: /marketplace
+Allow: /categories
+Allow: /sellers
+Allow: /search
+Allow: /legal/
+
+# Protect Private & Administrative Portals from Public Indexing
+Disallow: /admin/
+Disallow: /buyer/
+Disallow: /seller/
+Disallow: /api/
+
+Sitemap: https://aquakudla.in/sitemap.xml

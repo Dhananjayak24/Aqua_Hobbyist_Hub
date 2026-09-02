@@ -11,6 +11,10 @@ import { MobileNav } from './components/common/MobileNav';
 import { Footer } from './components/common/Footer';
 import { LocationPicker } from './components/common/LocationPicker';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
+import { PrivacyConsentBanner } from './components/common/PrivacyConsentBanner';
+import { ScrollToTop } from './components/common/ScrollToTop';
 
 // Public & Marketplace Pages
 import { HomePage } from './pages/HomePage';
@@ -742,27 +746,34 @@ const AppLayout: React.FC = () => {
       {/* Global Footer & Mobile Navigation */}
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <MobileNav />}
+
+      {/* Network Offline Status & Privacy Transparency Banners */}
+      <NetworkStatusBanner />
+      {!isAdminRoute && <PrivacyConsentBanner />}
     </div>
   );
 };
 
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <NotificationProvider>
-            <LocationProvider>
-              <WishlistProvider>
-                <CartProvider>
-                  <AppLayout />
-                </CartProvider>
-              </WishlistProvider>
-            </LocationProvider>
-          </NotificationProvider>
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <ScrollToTop />
+        <ToastProvider>
+          <AuthProvider>
+            <NotificationProvider>
+              <LocationProvider>
+                <WishlistProvider>
+                  <CartProvider>
+                    <AppLayout />
+                  </CartProvider>
+                </WishlistProvider>
+              </LocationProvider>
+            </NotificationProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 };
 export default App;

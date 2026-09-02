@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLocation } from '../../context/LocationContext';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { VideoBackground } from '../common/VideoBackground';
 import {
   Search,
@@ -17,6 +18,7 @@ import { analyticsService } from '../../services/analyticsService';
 
 export const HeroSection: React.FC = () => {
   const { selectedLocation, openPicker, detectGpsLocation, isDetectingGps } = useLocation();
+  const { isAuthenticated, role } = useAuth();
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
@@ -160,21 +162,85 @@ export const HeroSection: React.FC = () => {
             <span>{isDetectingGps ? 'Locating Near You...' : 'Explore Near Me'}</span>
           </button>
 
-          <Link
-            to="/signup?role=seller"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-ocean-900/90 hover:bg-ocean-800 text-emerald-300 font-bold text-base border border-emerald-400/40 hover:border-emerald-400 shadow-sm transition-all transform hover:-translate-y-0.5"
-          >
-            <Sparkles className="w-5 h-5 text-emerald-400" />
-            <span>Sell for Free</span>
-          </Link>
+          {!isAuthenticated && (
+            <>
+              <Link
+                to="/signup?role=seller"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-ocean-900/90 hover:bg-ocean-800 text-emerald-300 font-bold text-base border border-emerald-400/40 hover:border-emerald-400 shadow-sm transition-all transform hover:-translate-y-0.5"
+              >
+                <Sparkles className="w-5 h-5 text-emerald-400" />
+                <span>Sell for Free</span>
+              </Link>
 
-          <Link
-            to="/signup?role=buyer"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-ocean-900/60 hover:bg-ocean-850 text-slate-200 font-semibold text-sm border border-ocean-700 hover:border-aqua-500/40 transition-all"
-          >
-            <Users className="w-4 h-4 text-aqua-400" />
-            <span>Join the Community</span>
-          </Link>
+              <Link
+                to="/signup?role=buyer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-ocean-900/60 hover:bg-ocean-850 text-slate-200 font-semibold text-sm border border-ocean-700 hover:border-aqua-500/40 transition-all"
+              >
+                <Users className="w-4 h-4 text-aqua-400" />
+                <span>Join the Community</span>
+              </Link>
+            </>
+          )}
+
+          {isAuthenticated && role === 'ADMIN' && (
+            <>
+              <Link
+                to="/admin/dashboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-ocean-900/90 hover:bg-ocean-800 text-cyanGlow font-bold text-base border border-cyan-500/40 hover:border-cyan-400 shadow-sm transition-all transform hover:-translate-y-0.5"
+              >
+                <ShieldCheck className="w-5 h-5 text-cyanGlow" />
+                <span>Admin Command Center</span>
+              </Link>
+
+              <Link
+                to="/search"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-ocean-900/60 hover:bg-ocean-850 text-slate-200 font-semibold text-sm border border-ocean-700 hover:border-aqua-500/40 transition-all"
+              >
+                <Store className="w-4 h-4 text-aqua-400" />
+                <span>Browse Marketplace</span>
+              </Link>
+            </>
+          )}
+
+          {isAuthenticated && role === 'SELLER' && (
+            <>
+              <Link
+                to="/seller/listings/new"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-ocean-900/90 hover:bg-ocean-800 text-emerald-300 font-bold text-base border border-emerald-400/40 hover:border-emerald-400 shadow-sm transition-all transform hover:-translate-y-0.5"
+              >
+                <Sparkles className="w-5 h-5 text-emerald-400" />
+                <span>+ List New Specimen</span>
+              </Link>
+
+              <Link
+                to="/seller/dashboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-ocean-900/60 hover:bg-ocean-850 text-slate-200 font-semibold text-sm border border-ocean-700 hover:border-aqua-500/40 transition-all"
+              >
+                <Store className="w-4 h-4 text-aqua-400" />
+                <span>Seller Dashboard</span>
+              </Link>
+            </>
+          )}
+
+          {isAuthenticated && role === 'BUYER' && (
+            <>
+              <Link
+                to="/signup?role=seller"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-ocean-900/90 hover:bg-ocean-800 text-emerald-300 font-bold text-base border border-emerald-400/40 hover:border-emerald-400 shadow-sm transition-all transform hover:-translate-y-0.5"
+              >
+                <Sparkles className="w-5 h-5 text-emerald-400" />
+                <span>Register as Breeder / Seller</span>
+              </Link>
+
+              <Link
+                to="/account"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-ocean-900/60 hover:bg-ocean-850 text-slate-200 font-semibold text-sm border border-ocean-700 hover:border-aqua-500/40 transition-all"
+              >
+                <Users className="w-4 h-4 text-aqua-400" />
+                <span>My Account & Requests</span>
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Value Highlights Strip */}

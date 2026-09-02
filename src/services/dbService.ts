@@ -452,7 +452,7 @@ class DatabaseService {
     if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.CATEGORIES)) {
       setItem(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES);
     }
-    if (!localStorage.getItem(STORAGE_KEYS.LOCATIONS)) {
+    if (!localStorage.getItem(STORAGE_KEYS.LOCATIONS) || getItem<LocationItem[]>(STORAGE_KEYS.LOCATIONS, []).length < SEED_LOCATIONS.length) {
       setItem(STORAGE_KEYS.LOCATIONS, SEED_LOCATIONS);
     }
     if (!hasV8 || !localStorage.getItem(STORAGE_KEYS.SPECIES)) {
@@ -538,10 +538,25 @@ class DatabaseService {
         setItem(STORAGE_KEYS.CATEGORIES, remoteCategories);
       }
 
-      // Sync locations
+      // Sync locations without dropping seed coastal localities
       const { data: remoteLocations } = await supabase.from('locations').select('*');
       if (remoteLocations && remoteLocations.length > 0) {
-        setItem(STORAGE_KEYS.LOCATIONS, remoteLocations);
+        const currentLocs = this.getLocations();
+        const merged = [...SEED_LOCATIONS];
+        currentLocs.forEach((loc) => {
+          if (!merged.some((m) => m.id === loc.id)) {
+            merged.push(loc);
+          }
+        });
+        remoteLocations.forEach((rl: any) => {
+          const idx = merged.findIndex((m) => m.id === rl.id || (m.locality === rl.locality && m.taluk === rl.taluk));
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...rl };
+          } else {
+            merged.push(rl);
+          }
+        });
+        setItem(STORAGE_KEYS.LOCATIONS, merged);
       }
 
       // Sync species
@@ -1137,7 +1152,20 @@ class DatabaseService {
 
   // ================= LOCATIONS =================
   public getLocations(): LocationItem[] {
-    return getItem<LocationItem[]>(STORAGE_KEYS.LOCATIONS, []);
+    const locs = getItem<LocationItem[]>(STORAGE_KEYS.LOCATIONS, []);
+    if (!locs || locs.length < SEED_LOCATIONS.length) {
+      const merged = [...SEED_LOCATIONS];
+      if (locs && locs.length > 0) {
+        locs.forEach((l) => {
+          const idx = merged.findIndex((m) => m.id === l.id);
+          if (idx >= 0) merged[idx] = { ...merged[idx], ...l };
+          else merged.push(l);
+        });
+      }
+      setItem(STORAGE_KEYS.LOCATIONS, merged);
+      return merged;
+    }
+    return locs;
   }
 
   public getActiveLocations(): LocationItem[] {

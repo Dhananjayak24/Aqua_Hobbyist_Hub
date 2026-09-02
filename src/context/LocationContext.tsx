@@ -43,7 +43,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
   const [isDetectingGps, setIsDetectingGps] = useState<boolean>(false);
-  const [activeLocations, setActiveLocations] = useState<LocationItem[]>([]);
+  const [activeLocations, setActiveLocations] = useState<LocationItem[]>(() => {
+    return dbService.getActiveLocations();
+  });
 
   useEffect(() => {
     setActiveLocations(dbService.getActiveLocations());

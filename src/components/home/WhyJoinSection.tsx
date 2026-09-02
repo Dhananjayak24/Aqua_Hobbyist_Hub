@@ -1,8 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Store, Users, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Store, Users, CheckCircle2, ArrowRight } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 export const WhyJoinSection: React.FC = () => {
+  const { isAuthenticated, role } = useAuth();
+
   const buyerPerks = [
     'Direct contact with local Dakshina Kannada & Udupi breeders',
     'Healthy, acclimatized fish adapted to local coastal water parameters',
@@ -57,10 +60,25 @@ export const WhyJoinSection: React.FC = () => {
           </div>
 
           <Link
-            to="/signup?role=buyer"
-            className="w-full inline-flex items-center justify-center py-3.5 px-5 rounded-xl bg-ocean-800 hover:bg-ocean-750 border border-aqua-500/30 text-white font-bold text-sm transition-all"
+            to={
+              isAuthenticated
+                ? role === 'BUYER'
+                  ? '/account'
+                  : role === 'ADMIN'
+                  ? '/search'
+                  : '/search'
+                : '/signup?role=buyer'
+            }
+            className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-ocean-800 hover:bg-ocean-750 border border-aqua-500/30 text-white font-bold text-sm transition-all"
           >
-            <span>Join as Hobbyist / Buyer</span>
+            <span>
+              {isAuthenticated && role === 'BUYER'
+                ? 'My Buyer Account & Orders'
+                : isAuthenticated
+                ? 'Explore Marketplace'
+                : 'Join as Hobbyist / Buyer'}
+            </span>
+            <ArrowRight className="w-4 h-4 text-cyanGlow" />
           </Link>
         </div>
 
@@ -88,11 +106,25 @@ export const WhyJoinSection: React.FC = () => {
           </div>
 
           <Link
-            to="/signup?role=seller"
-            className="w-full inline-flex items-center justify-center py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 hover:from-emerald-400 hover:to-aqua-400 text-ocean-950 font-bold text-sm transition-all shadow-glow-emerald"
+            to={
+              isAuthenticated
+                ? role === 'SELLER'
+                  ? '/seller/dashboard'
+                  : role === 'ADMIN'
+                  ? '/admin/sellers'
+                  : '/signup?role=seller'
+                : '/signup?role=seller'
+            }
+            className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 hover:from-emerald-400 hover:to-aqua-400 text-ocean-950 font-bold text-sm transition-all shadow-glow-emerald"
           >
-            <Sparkles className="w-4 h-4 mr-1.5" />
-            <span>Register as a Seller (100% Free)</span>
+            <Sparkles className="w-4 h-4" />
+            <span>
+              {isAuthenticated && role === 'SELLER'
+                ? 'Open Seller Dashboard'
+                : isAuthenticated && role === 'ADMIN'
+                ? 'Manage Sellers & Verifications'
+                : 'Register as a Seller (100% Free)'}
+            </span>
           </Link>
         </div>
 

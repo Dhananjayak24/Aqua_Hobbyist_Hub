@@ -6,7 +6,7 @@ import { authService } from '../../services/authService';
 import { Fish, KeyRound, ArrowRight, Shield, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { loginWithPhone, isAuthenticated, role } = useAuth();
+  const { user, loginWithPhone, logout, isAuthenticated, role } = useAuth();
   const { showToast, showOtpDevToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -18,14 +18,13 @@ export const LoginPage: React.FC = () => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // If already authenticated, redirect
+  // If redirected from a protected route guard, honor the redirect destination
   React.useEffect(() => {
-    if (isAuthenticated && role) {
-      if (role === 'ADMIN') navigate('/admin');
-      else if (role === 'SELLER') navigate('/seller/dashboard');
-      else navigate('/account');
+    const fromPath = (location.state as any)?.from?.pathname;
+    if (isAuthenticated && fromPath) {
+      navigate(fromPath, { replace: true });
     }
-  }, [isAuthenticated, role, navigate]);
+  }, [isAuthenticated, location.state, navigate]);
 
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -114,16 +113,59 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {errorMsg && (
-          <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-300 text-xs flex items-start gap-2 animate-in fade-in">
-            <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {/* Active Session Card */}
+        {isAuthenticated && user ? (
+          <div className="p-5 rounded-2xl bg-ocean-900/90 border border-aqua-500/40 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-aqua-500/20 text-cyanGlow flex items-center justify-center mx-auto border border-aqua-500/30">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Currently Logged In As</p>
+              <h3 className="text-base font-bold text-white mt-0.5">{user.name}</h3>
+              <p className="text-xs text-slate-400 font-mono mt-0.5">{user.phone || user.email}</p>
+              <span className="inline-block mt-2 text-[10px] px-2.5 py-0.5 rounded-full bg-cyan-950 text-cyanGlow border border-cyan-500/30 font-bold uppercase tracking-wider">
+                {user.role} ACCOUNT
+              </span>
+            </div>
 
-        {/* Form */}
-        {!otpSent ? (
-          <form onSubmit={handleSendOtp} className="space-y-4">
+            <div className="space-y-2 pt-3 border-t border-ocean-800/80">
+              <Link
+                to={role === 'ADMIN' ? '/admin/dashboard' : role === 'SELLER' ? '/seller/dashboard' : '/account'}
+                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs shadow-glow-cyan transition-all"
+              >
+                <span>Go to {role === 'ADMIN' ? 'Admin Command Center' : role === 'SELLER' ? 'Seller Dashboard' : 'My Account'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link
+                to="/"
+                className="w-full inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-ocean-800 hover:bg-ocean-750 text-slate-200 text-xs font-semibold border border-ocean-700 transition-colors"
+              >
+                Return to Storefront
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  showToast({ type: 'info', title: 'Signed Out', message: 'You have been signed out.' });
+                }}
+                className="w-full inline-flex items-center justify-center py-2 px-4 rounded-xl text-rose-400 hover:bg-rose-950/40 text-xs font-semibold transition-colors"
+              >
+                Log Out / Switch Account
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-300 text-xs flex items-start gap-2 animate-in fade-in">
+                <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {/* Form */}
+            {!otpSent ? (
+              <form onSubmit={handleSendOtp} className="space-y-4">
             <div>
               <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
                 Mobile Number
@@ -246,6 +288,8 @@ export const LoginPage: React.FC = () => {
             </Link>
           </div>
         </div>
+        </>
+        )}
 
       </div>
     </div>

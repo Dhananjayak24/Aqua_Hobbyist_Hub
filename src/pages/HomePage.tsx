@@ -12,6 +12,7 @@ import { LocalSellers } from '../components/home/LocalSellers';
 import { WhyJoinSection } from '../components/home/WhyJoinSection';
 import { AdSenseSlot } from '../components/common/AdSenseSlot';
 import { analyticsService } from '../services/analyticsService';
+import { SEO } from '../components/common/SEO';
 
 export const HomePage: React.FC = () => {
   useEffect(() => {
@@ -20,6 +21,21 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <SEO
+        title="Coastal Karnataka's Local Fish Marketplace"
+        description="Connect with verified ornamental fish breeders, aquarium hobbyists, accessories, and tank services across Mangalore, Udupi, and Coastal Karnataka."
+        structuredData={{
+          '@context': 'https://schema.org',
+          '@type': 'LocalBusiness',
+          name: 'Aqua Hobbyists Kudla',
+          description: 'Local ornamental fish marketplace connecting coastal breeders and hobbyists',
+          address: {
+            '@type': 'PostalAddress',
+            addressRegion: 'Dakshina Kannada & Udupi',
+            addressCountry: 'IN',
+          },
+        }}
+      />
       {/* 1. Hero & Quick Search */}
       <HeroSection />
 

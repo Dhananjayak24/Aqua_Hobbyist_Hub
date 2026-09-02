@@ -5,6 +5,17 @@ import { dbService } from './dbService';
 import { analyticsService } from './analyticsService';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
+import { SecurityService } from './securityService';
+
+// helper to detect dev/test mode
+const isDevOrTestMode = (): boolean => {
+  return Boolean(
+    (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) ||
+    (typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production') ||
+    (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_APP_ENV === 'development')
+  );
+};
+
 const SESSION_KEY = 'ahh_auth_session';
 const OTP_STORE_KEY = 'ahh_otp_state';
 
@@ -92,12 +103,22 @@ class AuthService {
 
   // ================= PHONE SMS OTP LOGIC =================
   /**
-   * Initiates Phone SMS OTP via Supabase Auth.
+   * Initiates Phone SMS OTP via Supabase Auth with rate limiting.
    */
   public async sendOtp(phone: string): Promise<{ success: boolean; code?: string; message: string }> {
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    if (cleanPhone.length < 10) {
-      return { success: false, message: 'Please enter a valid 10-digit mobile number' };
+    const phoneVal = SecurityService.validateIndianPhone(phone);
+    if (!phoneVal.valid) {
+      return { success: false, message: phoneVal.error || 'Please enter a valid 10-digit mobile number' };
+    }
+    const cleanPhone = phoneVal.cleanPhone;
+
+    // Rate limit check: max 3 requests per minute per phone
+    const rateCheck = SecurityService.checkRateLimit(cleanPhone, 'OTP_REQUEST');
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        message: `Too many OTP requests. Please wait ${rateCheck.retryAfterSeconds}s before retrying.`,
+      };
     }
 
     const formattedPhone = `+91${cleanPhone}`;
@@ -141,7 +162,7 @@ class AuthService {
 
     return {
       success: true,
-      code: generatedCode, // Exposed for test toast in dev mode
+      code: isDevOrTestMode() ? generatedCode : undefined, // Never leak code in production payload
       message: `OTP sent successfully to +91 ${cleanPhone}`,
     };
   }
@@ -182,14 +203,14 @@ class AuthService {
       }
     }
 
-    // 2. Verify against local/session OTP state or static test PIN (123456)
-    const raw = sessionStorage.getItem(OTP_STORE_KEY);
-    if (code === '123456') {
+    // 2. Verify against local/session OTP state or static test PIN (123456 in dev/test only)
+    if (isDevOrTestMode() && code === '123456') {
       sessionStorage.removeItem(OTP_STORE_KEY);
       const appUser = dbService.getUserByPhone(cleanPhone);
       return { success: true, message: 'Phone verified successfully.', user: appUser };
     }
 
+    const raw = sessionStorage.getItem(OTP_STORE_KEY);
     if (!raw) {
       return { success: false, message: 'No OTP requested. Please click Send OTP.' };
     }

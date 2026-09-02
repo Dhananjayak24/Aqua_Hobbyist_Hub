@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Flame,
   ShieldAlert,
+  Home,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
@@ -81,6 +82,14 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all"
+            >
+              <Home className="w-3.5 h-3.5 text-cyanGlow" />
+              <span>Back to Marketplace</span>
+            </Link>
+
             <button
               type="button"
               onClick={handleResetData}

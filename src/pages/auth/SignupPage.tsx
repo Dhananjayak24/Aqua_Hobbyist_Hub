@@ -19,6 +19,9 @@ import {
   Sparkles,
   RefreshCw,
   FileCheck,
+  Shield,
+  Home,
+  LogOut,
 } from 'lucide-react';
 
 export const SignupPage: React.FC = () => {
@@ -26,23 +29,20 @@ export const SignupPage: React.FC = () => {
   const initialRole = (searchParams.get('role')?.toUpperCase() as 'BUYER' | 'SELLER') || 'BUYER';
   
   const [selectedRole, setSelectedRole] = useState<'BUYER' | 'SELLER'>(initialRole);
-  const { registerBuyer, registerSeller, isAuthenticated, role } = useAuth();
+  const { user, logout, registerBuyer, registerSeller, isAuthenticated, role } = useAuth();
   const { showToast, showOtpDevToast } = useToast();
   const { detectGpsLocation, isDetectingGps } = useLocation();
   const navigate = useNavigate();
 
-  // If already authenticated, automatically redirect to appropriate portal
+  // If buyer wants to register as seller, auto-populate verified details
   useEffect(() => {
-    if (isAuthenticated && role) {
-      if (role === 'ADMIN') {
-        navigate('/admin', { replace: true });
-      } else if (role === 'SELLER') {
-        navigate('/seller/dashboard', { replace: true });
-      } else {
-        navigate('/account', { replace: true });
-      }
+    if (isAuthenticated && user && role === 'BUYER' && selectedRole === 'SELLER') {
+      setName(user.name || '');
+      setPhone(user.phone || '');
+      setEmail(user.email || '');
+      setPhoneVerified(true);
     }
-  }, [isAuthenticated, role, navigate]);
+  }, [isAuthenticated, user, role, selectedRole]);
 
   // Common Auth & OTP State
   const [name, setName] = useState('');
@@ -311,40 +311,184 @@ export const SignupPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Role Chooser Tabs */}
-        <div className="grid grid-cols-2 gap-3 p-1.5 rounded-2xl bg-ocean-950/80 border border-ocean-700/80">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRole('BUYER');
-              setErrorMsg('');
-            }}
-            className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs sm:text-sm font-bold transition-all ${
-              selectedRole === 'BUYER'
-                ? 'bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 shadow-glow-cyan'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>I'm a Buyer / Hobbyist</span>
-          </button>
+        {/* Active Account Status Panels */}
+        {isAuthenticated && user && role === 'ADMIN' && (
+          <div className="p-6 rounded-2xl bg-ocean-900/90 border border-cyan-500/40 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-950 text-cyanGlow flex items-center justify-center mx-auto border border-cyan-500/30">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Administrator Account Active</h3>
+              <p className="text-xs text-slate-300 mt-1">
+                You are currently signed in with administrator privileges as <strong className="text-cyanGlow">{user.name}</strong> ({user.email}).
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Link
+                to="/admin/dashboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 font-bold text-xs shadow-glow-cyan"
+              >
+                <span>Admin Command Center</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link
+                to="/"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-ocean-800 hover:bg-ocean-750 text-slate-200 text-xs font-semibold border border-ocean-700"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Return to Marketplace</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  showToast({ type: 'info', title: 'Signed Out', message: 'You have been signed out.' });
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-rose-400 hover:bg-rose-950/40 text-xs font-semibold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRole('SELLER');
-              setErrorMsg('');
-            }}
-            className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs sm:text-sm font-bold transition-all ${
-              selectedRole === 'SELLER'
-                ? 'bg-gradient-to-r from-emerald-500 to-aqua-500 text-ocean-950 shadow-glow-emerald'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Store className="w-4 h-4" />
-            <span>I'm a Breeder / Seller</span>
-          </button>
-        </div>
+        {isAuthenticated && user && role === 'SELLER' && (
+          <div className="p-6 rounded-2xl bg-ocean-900/90 border border-emerald-500/40 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-950 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/30">
+              <Store className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Seller Account Active</h3>
+              <p className="text-xs text-slate-300 mt-1">
+                You are already registered as a verified seller (<strong className="text-emerald-300">{user.name}</strong>).
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Link
+                to="/seller/dashboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 text-ocean-950 font-bold text-xs shadow-glow-emerald"
+              >
+                <span>Seller Dashboard</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link
+                to="/"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-ocean-800 hover:bg-ocean-750 text-slate-200 text-xs font-semibold border border-ocean-700"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Marketplace</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  showToast({ type: 'info', title: 'Signed Out', message: 'You have been signed out.' });
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-rose-400 hover:bg-rose-950/40 text-xs font-semibold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isAuthenticated && user && role === 'BUYER' && selectedRole === 'BUYER' && (
+          <div className="p-6 rounded-2xl bg-ocean-900/90 border border-aqua-500/40 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-aqua-950 text-cyanGlow flex items-center justify-center mx-auto border border-aqua-500/30">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Buyer Account Active</h3>
+              <p className="text-xs text-slate-300 mt-1">
+                You are currently signed in as <strong className="text-cyanGlow">{user.name}</strong> ({user.phone}).
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Link
+                to="/account"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 font-bold text-xs shadow-glow-cyan"
+              >
+                <span>My Account & Orders</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSelectedRole('SELLER')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Register as Seller</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  showToast({ type: 'info', title: 'Signed Out', message: 'You have been signed out.' });
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-rose-400 hover:bg-rose-950/40 text-xs font-semibold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Show Upgrade Note if logged in buyer is registering as seller */}
+        {isAuthenticated && user && role === 'BUYER' && selectedRole === 'SELLER' && (
+          <div className="p-3.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              <span>Upgrading <strong>{user.name}</strong> to Breeder/Seller status (Phone verified).</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedRole('BUYER')}
+              className="text-[11px] underline text-emerald-400 hover:text-emerald-200"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {/* Role Chooser Tabs (only for unauthenticated or upgrading buyer) */}
+        {(!isAuthenticated || (role === 'BUYER' && selectedRole === 'SELLER')) && (
+          <div className="grid grid-cols-2 gap-3 p-1.5 rounded-2xl bg-ocean-950/80 border border-ocean-700/80">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRole('BUYER');
+                setErrorMsg('');
+              }}
+              className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs sm:text-sm font-bold transition-all ${
+                selectedRole === 'BUYER'
+                  ? 'bg-gradient-to-r from-aqua-500 to-cyanGlow text-ocean-950 shadow-glow-cyan'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>I'm a Buyer / Hobbyist</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRole('SELLER');
+                setErrorMsg('');
+              }}
+              className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs sm:text-sm font-bold transition-all ${
+                selectedRole === 'SELLER'
+                  ? 'bg-gradient-to-r from-emerald-500 to-aqua-500 text-ocean-950 shadow-glow-emerald'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Store className="w-4 h-4" />
+              <span>I'm a Breeder / Seller</span>
+            </button>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="p-3.5 rounded-xl bg-rose-950/90 border border-rose-500/50 text-rose-300 text-xs flex items-start gap-2 animate-in fade-in">
@@ -356,7 +500,7 @@ export const SignupPage: React.FC = () => {
         {/* ========================================================================= */}
         {/* BUYER REGISTRATION FORM */}
         {/* ========================================================================= */}
-        {selectedRole === 'BUYER' && (
+        {!isAuthenticated && selectedRole === 'BUYER' && (
           <form onSubmit={handleBuyerSubmit} className="space-y-5">
             {/* Full Name */}
             <div>

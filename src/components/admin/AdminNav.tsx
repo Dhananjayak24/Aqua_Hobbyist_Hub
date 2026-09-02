@@ -25,6 +25,7 @@ import {
   TrendingUp,
   Sparkles,
   Coins,
+  Home,
 } from 'lucide-react';
 
 export const AdminNav: React.FC = () => {
@@ -80,6 +81,14 @@ export const AdminNav: React.FC = () => {
             <p className="text-[10px] text-cyanGlow font-mono">Aqua Hobbyists Hub</p>
           </div>
         </div>
+
+        <Link
+          to="/"
+          className="p-2 rounded-xl bg-ocean-900 hover:bg-ocean-800 text-slate-300 hover:text-cyanGlow border border-ocean-750 transition-all"
+          title="Return to Public Storefront"
+        >
+          <Home className="w-4 h-4" />
+        </Link>
       </div>
 
       {/* Admin Info */}
@@ -93,6 +102,18 @@ export const AdminNav: React.FC = () => {
 
       {/* Nav List */}
       <nav className="p-3 space-y-1 flex-1 overflow-y-auto no-scrollbar">
+        {/* Prominent Quick Storefront Switcher */}
+        <Link
+          to="/"
+          className="flex items-center justify-between px-3 py-2.5 mb-2 rounded-xl bg-gradient-to-r from-cyan-950/80 to-aqua-950/80 hover:from-cyan-900/90 hover:to-aqua-900/90 border border-cyan-500/40 text-cyanGlow text-xs font-bold transition-all shadow-sm"
+        >
+          <div className="flex items-center gap-2.5">
+            <Home className="w-4 h-4" />
+            <span>View Public Storefront</span>
+          </div>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
+
         {navItems.map((item) => (
           <NavLink
             key={item.path}

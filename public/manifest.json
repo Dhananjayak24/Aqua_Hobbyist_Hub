@@ -1,0 +1,16 @@
+{
+  "name": "Aqua Hobbyists Kudla",
+  "short_name": "AquaKudla",
+  "description": "Free Local Ornamental Fish Marketplace in Dakshina Kannada & Udupi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

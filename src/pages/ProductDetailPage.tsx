@@ -10,6 +10,7 @@ import { ProductCard } from '../components/common/ProductCard';
 import { ReportModal } from '../components/common/ReportModal';
 import { PurchaseRequestModal } from '../components/common/PurchaseRequestModal';
 import { AvailabilityModal } from '../components/common/AvailabilityModal';
+import { SEO } from '../components/common/SEO';
 import {
   Heart,
   ShoppingCart,
@@ -199,6 +200,29 @@ export const ProductDetailPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-ocean-950 text-slate-100 py-6 sm:py-10 px-3 sm:px-6 lg:px-8">
+      <SEO
+        title={`${listing.title} — ₹${listing.selling_price}`}
+        description={`${listing.title} available from verified breeder ${seller?.business_name || 'in Coastal Karnataka'}. ${listing.description?.slice(0, 150) || ''}`}
+        ogImage={images[0]}
+        ogType="product"
+        structuredData={{
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: listing.title,
+          description: listing.description,
+          image: images,
+          offers: {
+            '@type': 'Offer',
+            price: listing.selling_price,
+            priceCurrency: 'INR',
+            availability: listing.stock_quantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            seller: {
+              '@type': 'Organization',
+              name: seller?.business_name || 'Verified Coastal Breeder',
+            },
+          },
+        }}
+      />
       <div className="max-w-7xl mx-auto space-y-8">
         
         {/* Breadcrumb Navigation */}
