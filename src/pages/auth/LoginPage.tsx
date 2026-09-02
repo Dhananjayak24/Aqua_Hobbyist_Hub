@@ -278,13 +278,20 @@ export const LoginPage: React.FC = () => {
             </Link>
           </p>
 
-          <div className="pt-2">
+          <div className="pt-2 flex items-center justify-center gap-4 text-xs text-slate-400">
+            <Link
+              to="/auth/forgot-password"
+              className="hover:text-cyanGlow transition-colors"
+            >
+              Forgot / Reset Password?
+            </Link>
+            <span>•</span>
             <Link
               to="/admin/login"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-300 transition-colors"
+              className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
             >
               <Shield className="w-3.5 h-3.5 text-slate-400" />
-              <span>Admin Portal Access</span>
+              <span>Admin Portal</span>
             </Link>
           </div>
         </div>

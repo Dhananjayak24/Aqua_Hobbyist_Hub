@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Shield, Lock, Mail, AlertCircle, RefreshCw, KeyRound } from 'lucide-react';
+import { Shield, Lock, Mail, AlertCircle, RefreshCw, KeyRound, ArrowLeft } from 'lucide-react';
 
 export const AdminLoginPage: React.FC = () => {
   const { loginAdmin, isAuthenticated, role } = useAuth();
@@ -87,9 +87,17 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1.5">
-              Admin Password
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                Admin Password
+              </label>
+              <Link
+                to="/auth/forgot-password"
+                className="text-[11px] text-aqua-400 hover:text-cyanGlow transition-colors"
+              >
+                Forgot Password?
+              </Link>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-cyanGlow" />
               <input
@@ -133,6 +141,23 @@ export const AdminLoginPage: React.FC = () => {
             )}
           </button>
         </form>
+
+        {/* Footer Navigation */}
+        <div className="pt-4 border-t border-ocean-800/80 flex items-center justify-between text-xs text-slate-400">
+          <Link
+            to="/"
+            className="hover:text-white flex items-center gap-1.5 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Storefront</span>
+          </Link>
+          <Link
+            to="/auth/forgot-password"
+            className="text-aqua-400 hover:text-cyanGlow transition-colors"
+          >
+            Reset via OTP →
+          </Link>
+        </div>
 
       </div>
     </div>

@@ -28,6 +28,7 @@ import { SellerPublicProfilePage } from './pages/seller/SellerPublicProfilePage'
 import { LoginPage } from './pages/auth/LoginPage';
 import { SignupPage } from './pages/auth/SignupPage';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 
 // Buyer Pages
 import { BuyerAccountPage } from './pages/buyer/BuyerAccountPage';
@@ -149,6 +150,7 @@ const AppLayout: React.FC = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* Buyer Routes */}
           <Route

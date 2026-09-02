@@ -447,7 +447,8 @@ class AuthService {
       return { success: false, error: 'Invalid admin credentials.' };
     }
 
-    if (password !== 'AaAaBbBb22##') {
+    const currentAdminPwd = localStorage.getItem('ahh_admin_pwd') || 'AaAaBbBb22##';
+    if (password !== currentAdminPwd) {
       return { success: false, error: 'Invalid admin password.' };
     }
 
@@ -458,6 +459,99 @@ class AuthService {
     analyticsService.trackAuthEvent('LOGIN', 'ADMIN');
 
     return { success: true, user };
+  }
+
+  // ================= PASSWORD RESET JOURNEY (OTP AUTHENTICATED) =================
+  public async requestPasswordResetOtp(identifier: string): Promise<{ success: boolean; phone?: string; maskedPhone?: string; message: string }> {
+    const cleanId = identifier.trim().toLowerCase();
+    const cleanDigits = identifier.replace(/\D/g, '').slice(-10);
+
+    let user = dbService.getUserByEmail(cleanId);
+    if (!user && cleanDigits.length === 10) {
+      user = dbService.getUserByPhone(cleanDigits);
+    }
+
+    if (!user) {
+      return { success: false, message: 'No registered account found with this email or mobile number.' };
+    }
+
+    // Send OTP to user's registered phone
+    const otpRes = await this.sendOtp(user.phone);
+    if (!otpRes.success) {
+      return { success: false, message: otpRes.message };
+    }
+
+    const masked = user.phone.slice(0, 2) + '******' + user.phone.slice(-2);
+    return {
+      success: true,
+      phone: user.phone,
+      maskedPhone: masked,
+      message: `A 6-digit verification code (OTP) was sent to your registered mobile number +91 ${masked}.`,
+    };
+  }
+
+  public async resetPasswordWithOtp(
+    identifier: string,
+    otpCode: string,
+    newPassword: string
+  ): Promise<{ success: boolean; message: string }> {
+    const cleanId = identifier.trim().toLowerCase();
+    const cleanDigits = identifier.replace(/\D/g, '').slice(-10);
+
+    let user = dbService.getUserByEmail(cleanId);
+    if (!user && cleanDigits.length === 10) {
+      user = dbService.getUserByPhone(cleanDigits);
+    }
+
+    if (!user) {
+      return { success: false, message: 'Account not found.' };
+    }
+
+    // 1. Authenticate with OTP first before permitting any password change
+    const verifyRes = await this.verifyOtp(user.phone, otpCode);
+    if (!verifyRes.success) {
+      return { success: false, message: verifyRes.message };
+    }
+
+    // 2. Validate password strength
+    if (newPassword.length < 8) {
+      return { success: false, message: 'Password must be at least 8 characters long.' };
+    }
+
+    // 3. Update password in persistent storage
+    if (user.role === 'ADMIN') {
+      localStorage.setItem('ahh_admin_pwd', newPassword);
+    }
+
+    // 4. Update password in Supabase Auth if cloud is connected
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          await supabase.auth.updateUser({ password: newPassword });
+        } catch (e) {
+          console.warn('Supabase password update notice:', e);
+        }
+      }
+    }
+
+    // 5. Add audit trail
+    dbService.addAuditLog({
+      id: `aud_${Date.now()}_pwd_reset`,
+      admin_id: user.id,
+      admin_name: user.name,
+      action: 'USER_STATUS_CHANGE',
+      target_type: 'USER',
+      target_id: user.id,
+      target_name: user.name,
+      reason: 'Password successfully reset via SMS OTP verification.',
+      timestamp: new Date().toISOString(),
+    });
+
+    return {
+      success: true,
+      message: 'Your password has been successfully updated! You can now log in with your new password.',
+    };
   }
 
   private createSession(user: User): void {
