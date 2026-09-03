@@ -11,6 +11,7 @@ interface WishlistContextType {
   toggleWishlist: (listingId: string) => void;
   isInWishlist: (listingId: string) => boolean;
   removeFromWishlist: (listingId: string) => void;
+  refreshWishlist: () => Promise<void>;
 }
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
@@ -20,13 +21,33 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const { showToast } = useToast();
   const [rawWishlist, setRawWishlist] = useState(dbService.getWishlist(user?.id));
 
-  const refreshWishlist = useCallback(() => {
-    setRawWishlist(dbService.getWishlist(user?.id));
+  // Reload and synchronize wishlist with Supabase on user change
+  const refreshWishlist = useCallback(async () => {
+    if (user?.id) {
+      await dbService.migrateAnonymousWishlist(user.id);
+      const remote = await dbService.syncWishlistWithSupabase(user.id);
+      setRawWishlist(remote);
+    } else {
+      setRawWishlist(dbService.getWishlist());
+    }
   }, [user?.id]);
 
   useEffect(() => {
-    refreshWishlist();
-  }, [refreshWishlist]);
+    let isMounted = true;
+    const initializeWishlist = async () => {
+      if (user?.id) {
+        await dbService.migrateAnonymousWishlist(user.id);
+        const remote = await dbService.syncWishlistWithSupabase(user.id);
+        if (isMounted) setRawWishlist(remote);
+      } else {
+        if (isMounted) setRawWishlist(dbService.getWishlist());
+      }
+    };
+    initializeWishlist();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
 
   // Enrich items with listing and seller information
   const wishlistItems: WishlistItemWithDetails[] = useMemo(() => {
@@ -59,9 +80,60 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const alreadyIn = isInWishlist(listingId);
     const listing = dbService.getListingById(listingId);
 
-    if (alreadyIn) {
+    try {
+      if (alreadyIn) {
+        dbService.removeFromWishlist(listingId, user?.id);
+        setRawWishlist(dbService.getWishlist(user?.id));
+
+        if (listing) {
+          analyticsService.track('WISHLIST_REMOVE', {
+            productId: listing.id,
+            sellerId: listing.seller_id,
+            categoryId: listing.category_id,
+            price: listing.selling_price,
+          });
+        }
+
+        showToast({
+          type: 'info',
+          title: 'Removed from Wishlist',
+          message: 'Item removed from your saved list.',
+        });
+      } else {
+        dbService.addToWishlist(listingId, user?.id);
+        setRawWishlist(dbService.getWishlist(user?.id));
+
+        if (listing) {
+          analyticsService.track('WISHLIST_ADD', {
+            productId: listing.id,
+            sellerId: listing.seller_id,
+            categoryId: listing.category_id,
+            speciesId: listing.species_id,
+            price: listing.selling_price,
+          });
+        }
+
+        showToast({
+          type: 'success',
+          title: 'Added to Wishlist',
+          message: `${listing?.title || 'Item'} saved to your wishlist.`,
+        });
+      }
+    } catch (err) {
+      console.warn('Wishlist toggle failure:', err);
+      showToast({
+        type: 'error',
+        title: 'Wishlist Error',
+        message: 'Could not update wishlist. Please try again.',
+      });
+    }
+  };
+
+  const removeFromWishlist = (listingId: string) => {
+    const listing = dbService.getListingById(listingId);
+    try {
       dbService.removeFromWishlist(listingId, user?.id);
-      refreshWishlist();
+      setRawWishlist(dbService.getWishlist(user?.id));
 
       if (listing) {
         analyticsService.track('WISHLIST_REMOVE', {
@@ -71,46 +143,8 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           price: listing.selling_price,
         });
       }
-
-      showToast({
-        type: 'info',
-        title: 'Removed from Wishlist',
-        message: 'Item removed from your saved list.',
-      });
-    } else {
-      dbService.addToWishlist(listingId, user?.id);
-      refreshWishlist();
-
-      if (listing) {
-        analyticsService.track('WISHLIST_ADD', {
-          productId: listing.id,
-          sellerId: listing.seller_id,
-          categoryId: listing.category_id,
-          speciesId: listing.species_id,
-          price: listing.selling_price,
-        });
-      }
-
-      showToast({
-        type: 'success',
-        title: 'Added to Wishlist',
-        message: `${listing?.title || 'Item'} saved to your wishlist.`,
-      });
-    }
-  };
-
-  const removeFromWishlist = (listingId: string) => {
-    const listing = dbService.getListingById(listingId);
-    dbService.removeFromWishlist(listingId, user?.id);
-    refreshWishlist();
-
-    if (listing) {
-      analyticsService.track('WISHLIST_REMOVE', {
-        productId: listing.id,
-        sellerId: listing.seller_id,
-        categoryId: listing.category_id,
-        price: listing.selling_price,
-      });
+    } catch (err) {
+      console.warn('Wishlist remove failure:', err);
     }
   };
 
@@ -122,6 +156,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         toggleWishlist,
         isInWishlist,
         removeFromWishlist,
+        refreshWishlist,
       }}
     >
       {children}

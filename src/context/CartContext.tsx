@@ -15,6 +15,7 @@ interface CartContextType {
   removeFromCart: (cartItemId: string) => void;
   clearCart: () => void;
   trackCartView: () => void;
+  refreshCart: () => Promise<void>;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -24,14 +25,33 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { showToast } = useToast();
   const [rawCart, setRawCart] = useState(dbService.getCart(user?.id));
 
-  // Reload cart on user change
-  const refreshCart = useCallback(() => {
-    setRawCart(dbService.getCart(user?.id));
+  // Reload and synchronize cart with Supabase on user change
+  const refreshCart = useCallback(async () => {
+    if (user?.id) {
+      await dbService.migrateAnonymousCart(user.id);
+      const remote = await dbService.syncCartWithSupabase(user.id);
+      setRawCart(remote);
+    } else {
+      setRawCart(dbService.getCart());
+    }
   }, [user?.id]);
 
   useEffect(() => {
-    refreshCart();
-  }, [refreshCart]);
+    let isMounted = true;
+    const initializeCart = async () => {
+      if (user?.id) {
+        await dbService.migrateAnonymousCart(user.id);
+        const remote = await dbService.syncCartWithSupabase(user.id);
+        if (isMounted) setRawCart(remote);
+      } else {
+        if (isMounted) setRawCart(dbService.getCart());
+      }
+    };
+    initializeCart();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
 
   // Enrich cart items with listing and seller details
   const cartItems: CartItemWithDetails[] = useMemo(() => {
@@ -107,24 +127,33 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    dbService.addToCart(listingId, quantity, user?.id);
-    refreshCart();
+    try {
+      dbService.addToCart(listingId, quantity, user?.id);
+      setRawCart(dbService.getCart(user?.id));
 
-    // Event Tracking
-    analyticsService.track('CART_ADD', {
-      productId: listingId,
-      sellerId: listing.seller_id,
-      categoryId: listing.category_id,
-      speciesId: listing.species_id,
-      price: listing.selling_price,
-      metadata: { quantity },
-    });
+      // Event Tracking
+      analyticsService.track('CART_ADD', {
+        productId: listingId,
+        sellerId: listing.seller_id,
+        categoryId: listing.category_id,
+        speciesId: listing.species_id,
+        price: listing.selling_price,
+        metadata: { quantity },
+      });
 
-    showToast({
-      type: 'success',
-      title: 'Added to Cart',
-      message: `${listing.title} added to your cart.`,
-    });
+      showToast({
+        type: 'success',
+        title: 'Added to Cart',
+        message: `${listing.title} added to your cart.`,
+      });
+    } catch (err) {
+      console.warn('Cart addition failure:', err);
+      showToast({
+        type: 'error',
+        title: 'Cart Error',
+        message: 'Failed to update cart. Please try again.',
+      });
+    }
   };
 
   const updateQuantity = (cartItemId: string, quantity: number) => {
@@ -140,53 +169,75 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    dbService.updateCartQuantity(cartItemId, quantity);
-    refreshCart();
+    try {
+      dbService.updateCartQuantity(cartItemId, quantity, user?.id);
+      setRawCart(dbService.getCart(user?.id));
 
-    if (item && listing) {
-      if (quantity <= 0) {
-        analyticsService.track('CART_REMOVE', {
-          productId: listing.id,
-          sellerId: listing.seller_id,
-          categoryId: listing.category_id,
-          price: listing.selling_price,
-        });
-      } else {
-        analyticsService.track('CART_QUANTITY_CHANGE', {
-          productId: listing.id,
-          sellerId: listing.seller_id,
-          categoryId: listing.category_id,
-          price: listing.selling_price,
-          metadata: { new_quantity: quantity },
-        });
+      if (item && listing) {
+        if (quantity <= 0) {
+          analyticsService.track('CART_REMOVE', {
+            productId: listing.id,
+            sellerId: listing.seller_id,
+            categoryId: listing.category_id,
+            price: listing.selling_price,
+          });
+        } else {
+          analyticsService.track('CART_QUANTITY_CHANGE', {
+            productId: listing.id,
+            sellerId: listing.seller_id,
+            categoryId: listing.category_id,
+            price: listing.selling_price,
+            metadata: { new_quantity: quantity },
+          });
+        }
       }
+    } catch (err) {
+      console.warn('Quantity update failure:', err);
+      showToast({
+        type: 'error',
+        title: 'Update Failed',
+        message: 'Could not update item quantity.',
+      });
     }
   };
 
   const removeFromCart = (cartItemId: string) => {
     const item = cartItems.find((c) => c.id === cartItemId);
-    dbService.removeFromCart(cartItemId);
-    refreshCart();
+    try {
+      dbService.removeFromCart(cartItemId, user?.id);
+      setRawCart(dbService.getCart(user?.id));
 
-    if (item?.listing) {
-      analyticsService.track('CART_REMOVE', {
-        productId: item.listing.id,
-        sellerId: item.listing.seller_id,
-        categoryId: item.listing.category_id,
-        price: item.listing.selling_price,
-      });
+      if (item?.listing) {
+        analyticsService.track('CART_REMOVE', {
+          productId: item.listing.id,
+          sellerId: item.listing.seller_id,
+          categoryId: item.listing.category_id,
+          price: item.listing.selling_price,
+        });
 
+        showToast({
+          type: 'info',
+          title: 'Item Removed',
+          message: 'Product removed from your cart.',
+        });
+      }
+    } catch (err) {
+      console.warn('Remove item failure:', err);
       showToast({
-        type: 'info',
-        title: 'Item Removed',
-        message: 'Product removed from your cart.',
+        type: 'error',
+        title: 'Remove Failed',
+        message: 'Could not remove item from cart.',
       });
     }
   };
 
   const clearCart = () => {
-    dbService.clearCart(user?.id);
-    refreshCart();
+    try {
+      dbService.clearCart(user?.id);
+      setRawCart(dbService.getCart(user?.id));
+    } catch (err) {
+      console.warn('Clear cart failure:', err);
+    }
   };
 
   const trackCartView = () => {
@@ -211,6 +262,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeFromCart,
         clearCart,
         trackCartView,
+        refreshCart,
       }}
     >
       {children}

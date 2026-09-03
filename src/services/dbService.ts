@@ -1989,7 +1989,7 @@ class DatabaseService {
     setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
   }
 
-  // ================= WISHLIST =================
+  // ================= WISHLIST (AUTHORITATIVE SUPABASE PERSISTENCE) =================
   public getWishlist(userId?: string): WishlistItem[] {
     const items = getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []);
     if (userId) {
@@ -1998,10 +1998,69 @@ class DatabaseService {
     return items;
   }
 
+  public async syncWishlistWithSupabase(userId: string): Promise<WishlistItem[]> {
+    if (!userId || !isSupabaseConfigured()) {
+      return this.getWishlist(userId);
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return this.getWishlist(userId);
+
+    try {
+      const { data, error } = await (supabase as any)
+        .from('wishlists')
+        .select('*')
+        .eq('user_id', userId);
+
+      if (error) {
+        console.warn('Supabase wishlist fetch notice:', error);
+        return this.getWishlist(userId);
+      }
+
+      if (data) {
+        const localWishlist = getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []);
+        const otherUsersWishlist = localWishlist.filter((w) => w.user_id && w.user_id !== userId);
+        const remoteItems: WishlistItem[] = data.map((d: any) => ({
+          id: d.id || `wsh_${d.listing_id}`,
+          listing_id: d.listing_id,
+          user_id: d.user_id,
+          created_at: d.created_at || new Date().toISOString(),
+        }));
+
+        const merged = [...otherUsersWishlist, ...remoteItems];
+        setItem(STORAGE_KEYS.WISHLIST, merged);
+        return remoteItems;
+      }
+    } catch (err) {
+      console.warn('Supabase wishlist sync exception:', err);
+    }
+
+    return this.getWishlist(userId);
+  }
+
+  public async migrateAnonymousWishlist(userId: string): Promise<void> {
+    if (!userId) return;
+    const localWishlist = getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []);
+    const anonItems = localWishlist.filter((w) => !w.user_id);
+    if (anonItems.length === 0) return;
+
+    // Merge anonymous items into authenticated user
+    const current = this.getWishlist(userId);
+    for (const anon of anonItems) {
+      if (!current.some((c) => c.listing_id === anon.listing_id)) {
+        this.addToWishlist(anon.listing_id, userId);
+      }
+    }
+
+    // Remove unauthenticated items from local cache
+    const cleaned = localWishlist.filter((w) => Boolean(w.user_id));
+    setItem(STORAGE_KEYS.WISHLIST, cleaned);
+  }
+
   public addToWishlist(listingId: string, userId?: string): WishlistItem {
     const wishlist = getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []);
     const existing = wishlist.find(
-      (w) => w.listing_id === listingId && (userId ? w.user_id === userId : true)
+      (w) => w.listing_id === listingId && (userId ? w.user_id === userId : !w.user_id)
     );
     if (existing) return existing;
 
@@ -2013,15 +2072,52 @@ class DatabaseService {
     };
     wishlist.unshift(newItem);
     setItem(STORAGE_KEYS.WISHLIST, wishlist);
+
+    // Push to Supabase authoritative store
+    if (isSupabaseConfigured() && userId) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any)
+          .from('wishlists')
+          .upsert(
+            {
+              id: newItem.id,
+              user_id: userId,
+              listing_id: listingId,
+              created_at: newItem.created_at,
+            },
+            { onConflict: 'user_id,listing_id' }
+          )
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase wishlist upsert notice:', error);
+          });
+      }
+    }
+
     return newItem;
   }
 
   public removeFromWishlist(listingId: string, userId?: string): void {
     const wishlist = getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []);
     const filtered = wishlist.filter(
-      (w) => !(w.listing_id === listingId && (userId ? w.user_id === userId : true))
+      (w) => !(w.listing_id === listingId && (userId ? w.user_id === userId : !w.user_id))
     );
     setItem(STORAGE_KEYS.WISHLIST, filtered);
+
+    // Remove from Supabase authoritative store
+    if (isSupabaseConfigured() && userId) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any)
+          .from('wishlists')
+          .delete()
+          .eq('user_id', userId)
+          .eq('listing_id', listingId)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase wishlist delete notice:', error);
+          });
+      }
+    }
   }
 
   public isInWishlist(listingId: string, userId?: string): boolean {
@@ -2029,7 +2125,7 @@ class DatabaseService {
     return wishlist.some((w) => w.listing_id === listingId);
   }
 
-  // ================= CART =================
+  // ================= CART (AUTHORITATIVE SUPABASE PERSISTENCE) =================
   public getCart(userId?: string): CartItem[] {
     const cart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
     if (userId) {
@@ -2038,55 +2134,178 @@ class DatabaseService {
     return cart;
   }
 
+  public async syncCartWithSupabase(userId: string): Promise<CartItem[]> {
+    if (!userId || !isSupabaseConfigured()) {
+      return this.getCart(userId);
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return this.getCart(userId);
+
+    try {
+      const { data, error } = await (supabase as any)
+        .from('carts')
+        .select('*')
+        .eq('user_id', userId);
+
+      if (error) {
+        console.warn('Supabase cart fetch notice:', error);
+        return this.getCart(userId);
+      }
+
+      if (data) {
+        const localCart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
+        const otherUsersCart = localCart.filter((c) => c.user_id && c.user_id !== userId);
+        const remoteItems: CartItem[] = data.map((d: any) => ({
+          id: d.id || `crt_${d.listing_id}`,
+          listing_id: d.listing_id,
+          quantity: d.quantity || 1,
+          added_at: d.created_at || d.updated_at || new Date().toISOString(),
+          user_id: d.user_id,
+        }));
+
+        const merged = [...otherUsersCart, ...remoteItems];
+        setItem(STORAGE_KEYS.CART, merged);
+        return remoteItems;
+      }
+    } catch (err) {
+      console.warn('Supabase cart sync exception:', err);
+    }
+
+    return this.getCart(userId);
+  }
+
+  public async migrateAnonymousCart(userId: string): Promise<void> {
+    if (!userId) return;
+    const localCart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
+    const anonItems = localCart.filter((c) => !c.user_id);
+    if (anonItems.length === 0) return;
+
+    for (const anon of anonItems) {
+      this.addToCart(anon.listing_id, anon.quantity, userId);
+    }
+
+    // Clean up local unassigned items
+    const cleaned = localCart.filter((c) => Boolean(c.user_id));
+    setItem(STORAGE_KEYS.CART, cleaned);
+  }
+
   public addToCart(listingId: string, quantity: number, userId?: string): CartItem {
     const cart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
     const existing = cart.find(
-      (c) => c.listing_id === listingId && (userId ? c.user_id === userId : true)
+      (c) => c.listing_id === listingId && (userId ? c.user_id === userId : !c.user_id)
     );
 
     const listing = this.getListingById(listingId);
     const maxStock = listing ? listing.stock_quantity : 99;
 
+    let targetItem: CartItem;
+
     if (existing) {
       existing.quantity = Math.min(existing.quantity + quantity, maxStock);
+      targetItem = existing;
       setItem(STORAGE_KEYS.CART, cart);
-      return existing;
+    } else {
+      const newItem: CartItem = {
+        id: `crt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        listing_id: listingId,
+        quantity: Math.min(Math.max(1, quantity), maxStock),
+        added_at: new Date().toISOString(),
+        user_id: userId,
+      };
+      cart.unshift(newItem);
+      targetItem = newItem;
+      setItem(STORAGE_KEYS.CART, cart);
     }
 
-    const newItem: CartItem = {
-      id: `crt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      listing_id: listingId,
-      quantity: Math.min(Math.max(1, quantity), maxStock),
-      added_at: new Date().toISOString(),
-      user_id: userId,
-    };
-    cart.unshift(newItem);
-    setItem(STORAGE_KEYS.CART, cart);
-    return newItem;
+    // Push to Supabase authoritative store
+    if (isSupabaseConfigured() && userId) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any)
+          .from('carts')
+          .upsert(
+            {
+              id: targetItem.id,
+              user_id: userId,
+              listing_id: listingId,
+              seller_id: listing?.seller_id || null,
+              quantity: targetItem.quantity,
+              unit_price: listing?.selling_price || 0,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,listing_id' }
+          )
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase cart upsert notice:', error);
+          });
+      }
+    }
+
+    return targetItem;
   }
 
-  public updateCartQuantity(cartItemId: string, quantity: number): CartItem | null {
+  public updateCartQuantity(cartItemId: string, quantity: number, userId?: string): CartItem | null {
     const cart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
-    const item = cart.find((c) => c.id === cartItemId);
+    const item = cart.find((c) => c.id === cartItemId || (c.listing_id === cartItemId && (userId ? c.user_id === userId : true)));
     if (!item) return null;
 
     const listing = this.getListingById(item.listing_id);
     const maxStock = listing ? listing.stock_quantity : 99;
+    const effectiveUserId = userId || item.user_id;
 
     if (quantity <= 0) {
-      this.removeFromCart(cartItemId);
+      this.removeFromCart(item.id, effectiveUserId);
       return null;
     }
 
     item.quantity = Math.min(quantity, maxStock);
     setItem(STORAGE_KEYS.CART, cart);
+
+    // Update in Supabase authoritative store
+    if (isSupabaseConfigured() && effectiveUserId) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any)
+          .from('carts')
+          .update({
+            quantity: item.quantity,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', effectiveUserId)
+          .eq('listing_id', item.listing_id)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase cart update notice:', error);
+          });
+      }
+    }
+
     return item;
   }
 
-  public removeFromCart(cartItemId: string): void {
+  public removeFromCart(cartItemId: string, userId?: string): void {
     const cart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
-    const filtered = cart.filter((c) => c.id !== cartItemId);
+    const itemToRemove = cart.find((c) => c.id === cartItemId || c.listing_id === cartItemId);
+    const filtered = cart.filter((c) => c.id !== cartItemId && c.listing_id !== cartItemId);
     setItem(STORAGE_KEYS.CART, filtered);
+
+    const effectiveUserId = userId || itemToRemove?.user_id;
+    const listingId = itemToRemove?.listing_id;
+
+    // Remove from Supabase authoritative store
+    if (isSupabaseConfigured() && effectiveUserId && listingId) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase as any)
+          .from('carts')
+          .delete()
+          .eq('user_id', effectiveUserId)
+          .eq('listing_id', listingId)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase cart item delete notice:', error);
+          });
+      }
+    }
   }
 
   public clearCart(userId?: string): void {
@@ -2096,6 +2315,20 @@ class DatabaseService {
       const cart = getItem<CartItem[]>(STORAGE_KEYS.CART, []);
       const filtered = cart.filter((c) => c.user_id !== userId);
       setItem(STORAGE_KEYS.CART, filtered);
+
+      // Clear from Supabase authoritative store
+      if (isSupabaseConfigured()) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          (supabase as any)
+            .from('carts')
+            .delete()
+            .eq('user_id', userId)
+            .then(({ error }: any) => {
+              if (error) console.warn('Supabase clear cart notice:', error);
+            });
+        }
+      }
     }
   }
 
