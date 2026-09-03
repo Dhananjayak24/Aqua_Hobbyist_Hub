@@ -19,6 +19,16 @@ const isDevOrTestMode = (): boolean => {
 const SESSION_KEY = 'ahh_auth_session';
 const OTP_STORE_KEY = 'ahh_otp_state';
 
+/**
+ * Test Mode Configuration for Initial Cohort Testing
+ * In cohort testing mode, the 6-digit randomly generated OTP is displayed intentionally
+ * on screen so testers can complete registration without external SMS gateway dependencies.
+ * 
+ * IMPORTANT: Set this to false and connect your production SMS provider (e.g. 2Factor/Twilio)
+ * prior to public production deployment.
+ */
+export const PHONE_OTP_TEST_MODE = true;
+
 class AuthService {
   private currentSession: AuthSession | null = null;
 
@@ -103,16 +113,21 @@ class AuthService {
 
   // ================= PHONE SMS OTP LOGIC =================
   /**
-   * Initiates Phone SMS OTP via Supabase Auth with rate limiting.
+   * Initiates Phone SMS OTP with rate limiting, 5-minute expiry, and random 6-digit generation.
    */
-  public async sendOtp(phone: string): Promise<{ success: boolean; code?: string; message: string }> {
+  public async sendOtp(phone: string): Promise<{
+    success: boolean;
+    code?: string;
+    expiresAt?: number;
+    message: string;
+  }> {
     const phoneVal = SecurityService.validateIndianPhone(phone);
     if (!phoneVal.valid) {
       return { success: false, message: phoneVal.error || 'Please enter a valid 10-digit mobile number' };
     }
     const cleanPhone = phoneVal.cleanPhone;
 
-    // Rate limit check: max 3 requests per minute per phone
+    // Rate limit check: max 5 requests per minute per phone
     const rateCheck = SecurityService.checkRateLimit(cleanPhone, 'OTP_REQUEST');
     if (!rateCheck.allowed) {
       return {
@@ -121,40 +136,15 @@ class AuthService {
       };
     }
 
-    const formattedPhone = `+91${cleanPhone}`;
     const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = Date.now() + 5 * 60 * 1000; // Exactly 5 minutes expiration
 
-    // 1. If Supabase is live, trigger Supabase Phone SMS Auth
-    if (isSupabaseConfigured()) {
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        try {
-          const { error } = await supabase.auth.signInWithOtp({
-            phone: formattedPhone,
-          });
-
-          if (!error) {
-            return {
-              success: true,
-              message: `Official OTP sent to +91 ${cleanPhone} via Supabase SMS Auth.`,
-            };
-          }
-
-          // If external SMS provider (Twilio/MessageBird) is not configured in Supabase dashboard,
-          // fall back to test phone number / dev mode simulation with informative notice
-          console.warn('Supabase SMS notice:', error.message);
-        } catch (err: any) {
-          console.warn('Supabase OTP exception:', err);
-        }
-      }
-    }
-
-    // 2. Local / Development OTP fallback
+    // Local / In-Memory Session OTP State
     const otpState: OtpVerificationState = {
       phone: cleanPhone,
       sent: true,
       code: generatedCode,
-      expires_at: Date.now() + 5 * 60 * 1000,
+      expires_at: expiresAt,
       attempts: 0,
     };
 
@@ -162,13 +152,21 @@ class AuthService {
 
     return {
       success: true,
-      code: isDevOrTestMode() ? generatedCode : undefined, // Never leak code in production payload
-      message: `OTP sent successfully to +91 ${cleanPhone}`,
+      code: PHONE_OTP_TEST_MODE || isDevOrTestMode() ? generatedCode : undefined, // Test mode returns on-screen code
+      expiresAt,
+      message: `6-digit verification code generated for +91 ${cleanPhone}`,
     };
   }
 
   /**
-   * Verifies Phone SMS OTP via Supabase Auth or local verification state.
+   * Clears any active OTP state when user edits phone or cancels
+   */
+  public clearOtpState(): void {
+    sessionStorage.removeItem(OTP_STORE_KEY);
+  }
+
+  /**
+   * Verifies Phone SMS OTP with 5-minute expiry and 5-attempt threshold limit.
    */
   public async verifyOtp(
     phone: string,
@@ -177,67 +175,42 @@ class AuthService {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const code = inputCode.trim();
 
-    // 1. Attempt Supabase Auth verification if configured
-    if (isSupabaseConfigured()) {
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        try {
-          const { data, error } = await supabase.auth.verifyOtp({
-            phone: `+91${cleanPhone}`,
-            token: code,
-            type: 'sms',
-          });
-
-          if (!error && data.session) {
-            sessionStorage.removeItem(OTP_STORE_KEY);
-            let appUser = dbService.getUserByPhone(cleanPhone);
-            return {
-              success: true,
-              message: 'Phone verified successfully via Supabase Auth.',
-              user: appUser,
-            };
-          }
-        } catch (err: any) {
-          console.warn('Supabase verifyOtp notice:', err);
-        }
-      }
-    }
-
-    // 2. Verify against local/session OTP state or static test PIN (123456 in dev/test only)
-    if (isDevOrTestMode() && code === '123456') {
-      sessionStorage.removeItem(OTP_STORE_KEY);
-      const appUser = dbService.getUserByPhone(cleanPhone);
-      return { success: true, message: 'Phone verified successfully.', user: appUser };
-    }
-
     const raw = sessionStorage.getItem(OTP_STORE_KEY);
     if (!raw) {
-      return { success: false, message: 'No OTP requested. Please click Send OTP.' };
+      return { success: false, message: 'No OTP requested. Please generate a new OTP.' };
     }
 
     const state: OtpVerificationState = JSON.parse(raw);
     if (state.phone !== cleanPhone) {
-      return { success: false, message: 'Phone number does not match requested OTP.' };
+      return { success: false, message: 'Phone number does not match the active OTP request.' };
     }
 
     if (state.expires_at && Date.now() > state.expires_at) {
-      return { success: false, message: 'OTP has expired. Please request a new code.' };
+      sessionStorage.removeItem(OTP_STORE_KEY);
+      return { success: false, message: 'This OTP has expired. Please generate a new OTP.' };
     }
 
-    state.attempts += 1;
+    state.attempts = (state.attempts || 0) + 1;
     if (state.attempts > 5) {
       sessionStorage.removeItem(OTP_STORE_KEY);
-      return { success: false, message: 'Too many failed attempts. Please request a new OTP.' };
+      return { success: false, message: 'Too many incorrect attempts. Please generate a new OTP.' };
     }
 
     if (code === state.code) {
+      // Invalidate temporary OTP immediately upon success
       sessionStorage.removeItem(OTP_STORE_KEY);
       const appUser = dbService.getUserByPhone(cleanPhone);
-      return { success: true, message: 'Phone verified successfully.', user: appUser };
+      return { success: true, message: 'Phone number verified successfully.', user: appUser };
     }
 
     sessionStorage.setItem(OTP_STORE_KEY, JSON.stringify(state));
-    return { success: false, message: 'Invalid OTP. Please check the code.' };
+    const remainingAttempts = 5 - state.attempts;
+    return {
+      success: false,
+      message: remainingAttempts > 0
+        ? `Invalid OTP. Please try again. (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining)`
+        : 'Too many incorrect attempts. Please generate a new OTP.',
+    };
   }
 
   // ================= BUYER SIGNUP =================
