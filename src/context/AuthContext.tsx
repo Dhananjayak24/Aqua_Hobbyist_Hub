@@ -5,6 +5,8 @@ import { SellerProfile, SellerType } from '../types/seller';
 import { authService } from '../services/authService';
 import { dbService } from '../services/dbService';
 import { analyticsService } from '../services/analyticsService';
+import { realtimeService } from '../services/realtimeService';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 interface AuthContextType {
   user: User | null;
@@ -124,6 +126,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribe();
     };
   }, [loadUserData]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'SELLER' || !isSupabaseConfigured()) return;
+
+    const unsubProfile = realtimeService.subscribeToSellerProfileStatus(user.id, () => {
+      dbService.syncWithSupabase()
+        .then(() => {
+          refreshProfiles();
+        })
+        .catch(() => {});
+    });
+
+    return () => {
+      unsubProfile();
+    };
+  }, [user?.id, user?.role, refreshProfiles]);
 
   const loginWithPassword = async (identifier: string, pass: string) => {
     const res = await authService.loginWithPassword(identifier, pass);

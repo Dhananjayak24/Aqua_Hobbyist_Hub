@@ -1110,6 +1110,14 @@ class DatabaseService {
     user.updated_at = new Date().toISOString();
     this.saveUser(user);
 
+    // If user is a seller whose seller profile is suspended, also lift seller suspension
+    if (user.role === 'SELLER') {
+      const seller = this.getSellerByUserId(userId);
+      if (seller && seller.status === 'SUSPENDED') {
+        this.unsuspendSeller(userId, adminId, adminName, 'User account reactivated by admin.');
+      }
+    }
+
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       admin_id: adminId,
@@ -1373,6 +1381,9 @@ class DatabaseService {
     seller.reviewed_at = now;
     seller.rejection_reason = undefined;
     seller.suspension_reason = undefined;
+    seller.suspension_type = undefined;
+    seller.suspension_start = undefined;
+    seller.suspension_end = undefined;
     seller.updated_at = now;
 
     this.saveSeller(seller);
@@ -1595,6 +1606,14 @@ class DatabaseService {
     seller.updated_at = now;
 
     this.saveSeller(seller);
+
+    // Also reactivate the associated user account if it was suspended
+    const user = this.getUserById(userId);
+    if (user && user.status === 'SUSPENDED') {
+      user.status = 'ACTIVE';
+      user.updated_at = now;
+      this.saveUser(user);
+    }
 
     // Restore previously approved listings
     const listings = this.getListings();

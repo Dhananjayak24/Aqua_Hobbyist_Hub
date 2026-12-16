@@ -31,7 +31,7 @@ export const AdminSellersPage: React.FC = () => {
 
   // Selected Seller Modal State
   const [selectedSeller, setSelectedSeller] = useState<SellerProfile | null>(null);
-  const [actionType, setActionType] = useState<'VIEW' | 'APPROVE' | 'REJECT' | 'SUSPEND' | null>(null);
+  const [actionType, setActionType] = useState<'VIEW' | 'APPROVE' | 'REJECT' | 'SUSPEND' | 'UNSUSPEND' | null>(null);
   const [actionReason, setActionReason] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
@@ -93,7 +93,7 @@ export const AdminSellersPage: React.FC = () => {
     return matchStatus && matchQuery;
   });
 
-  const handleOpenActionModal = (seller: SellerProfile, type: 'VIEW' | 'APPROVE' | 'REJECT' | 'SUSPEND') => {
+  const handleOpenActionModal = (seller: SellerProfile, type: 'VIEW' | 'APPROVE' | 'REJECT' | 'SUSPEND' | 'UNSUSPEND') => {
     setSelectedSeller(seller);
     setActionType(type);
     setActionReason('');
@@ -105,7 +105,7 @@ export const AdminSellersPage: React.FC = () => {
     setActionReason('');
   };
 
-  const handleExecuteStatusChange = async (newStatus: SellerStatus) => {
+  const handleExecuteStatusChange = async (newStatus: SellerStatus, isUnsuspend = false) => {
     if (!selectedSeller || !user) return;
 
     if ((newStatus === 'REJECTED' || newStatus === 'SUSPENDED') && !actionReason.trim()) {
@@ -119,7 +119,14 @@ export const AdminSellersPage: React.FC = () => {
 
     setIsProcessing(true);
     let success = false;
-    if (newStatus === 'APPROVED') {
+    if (isUnsuspend) {
+      success = dbService.unsuspendSeller(
+        selectedSeller.user_id,
+        user.id,
+        user.name,
+        actionReason.trim() || 'Suspension lifted by admin.'
+      );
+    } else if (newStatus === 'APPROVED') {
       success = dbService.approveSeller(selectedSeller.user_id, user.id, user.name, actionReason.trim() || undefined);
     } else if (newStatus === 'REJECTED') {
       success = dbService.rejectSeller(selectedSeller.user_id, user.id, user.name, actionReason.trim());
@@ -131,10 +138,12 @@ export const AdminSellersPage: React.FC = () => {
     if (success) {
       showToast({
         type: newStatus === 'APPROVED' ? 'success' : 'info',
-        title: `Seller ${newStatus}`,
-        message: `${selectedSeller.business_name} status updated to ${newStatus}.`,
+        title: isUnsuspend ? 'Suspension Lifted' : `Seller ${newStatus}`,
+        message: isUnsuspend
+          ? `${selectedSeller.business_name} has been reactivated and approved.`
+          : `${selectedSeller.business_name} status updated to ${newStatus}.`,
       });
-      loadSellers();
+      setSellers(dbService.getSellers());
       handleCloseModal();
     } else {
       showToast({
@@ -326,6 +335,16 @@ export const AdminSellersPage: React.FC = () => {
                           </button>
                         )}
 
+                        {seller.status === 'SUSPENDED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenActionModal(seller, 'UNSUSPEND')}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-semibold"
+                          >
+                            Lift Suspension
+                          </button>
+                        )}
+
                         {seller.status === 'REJECTED' && (
                           <button
                             type="button"
@@ -357,6 +376,7 @@ export const AdminSellersPage: React.FC = () => {
                     {actionType === 'APPROVE' && 'Confirm Seller Approval'}
                     {actionType === 'REJECT' && 'Reject Seller Application'}
                     {actionType === 'SUSPEND' && 'Suspend Seller Account'}
+                    {actionType === 'UNSUSPEND' && 'Lift Seller Suspension'}
                   </h3>
                   <p className="text-xs text-slate-400">{selectedSeller.business_name}</p>
                 </div>
@@ -423,11 +443,40 @@ export const AdminSellersPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Rejection / Notes Display if already present */}
+                {/* Rejection / Suspension / Notes Display if already present */}
+                {selectedSeller.suspension_reason && (
+                  <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200">
+                    <span className="font-bold block mb-0.5">
+                      Suspension Reason ({selectedSeller.suspension_type || 'PERMANENT'}):
+                    </span>
+                    <span>{selectedSeller.suspension_reason}</span>
+                  </div>
+                )}
+
                 {selectedSeller.verification_notes && (
                   <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-200">
                     <span className="font-bold block mb-0.5">Admin Review Notes:</span>
                     <span>{selectedSeller.verification_notes}</span>
+                  </div>
+                )}
+
+                {/* Optional Note Input if Lifting Suspension */}
+                {actionType === 'UNSUSPEND' && (
+                  <div className="space-y-2 pt-2 border-t border-ocean-800">
+                    <label className="text-xs font-bold text-emerald-300 block">
+                      Reactivation Note (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder="Optional note explaining why suspension is being lifted..."
+                      className="w-full px-3 py-2 rounded-xl glass-input text-xs"
+                      autoFocus
+                    />
+                    <p className="text-[11px] text-slate-400">
+                      This will reactivate the seller account, set seller status back to APPROVED, and restore previously approved listings.
+                    </p>
                   </div>
                 )}
 
@@ -495,6 +544,18 @@ export const AdminSellersPage: React.FC = () => {
                   >
                     <AlertOctagon className="w-4 h-4" />
                     <span>Confirm Suspension</span>
+                  </button>
+                )}
+
+                {actionType === 'UNSUSPEND' && (
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => handleExecuteStatusChange('APPROVED', true)}
+                    className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-ocean-950 text-xs font-bold shadow-glow-emerald disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Confirm Lift Suspension</span>
                   </button>
                 )}
               </div>
