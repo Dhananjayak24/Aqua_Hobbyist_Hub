@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
 import { StorageService } from '../../services/storageService';
 import { useAuth } from '../../context/AuthContext';
@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 
 export const ListingFormPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id: paramId } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const id = paramId || searchParams.get('edit') || undefined;
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -31,6 +33,7 @@ export const ListingFormPage: React.FC = () => {
 
   const isEditing = Boolean(id);
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Form State
   const [categoryId, setCategoryId] = useState<string>('cat_fish');
@@ -80,34 +83,43 @@ export const ListingFormPage: React.FC = () => {
 
   const [existingListing, setExistingListing] = useState<Listing | null>(null);
 
-  // Load existing listing if editing
+  // Load existing listing if editing (with cloud sync fallback)
   useEffect(() => {
-    if (id) {
-      const existing = dbService.getListingById(id);
-      if (existing) {
-        setExistingListing(existing);
-        setCategoryId(existing.category_id);
-        if (existing.species_id) setSpeciesId(existing.species_id);
-        if (existing.variety_id) setVarietyId(existing.variety_id);
-        setTitle(existing.title);
-        setDescription(existing.description);
-        setUnitType(existing.unit_type);
-        setSellingPrice(String(existing.selling_price));
-        if (existing.original_price) setOriginalPrice(String(existing.original_price));
-        setStockQuantity(String(existing.stock_quantity));
-        if (existing.images) setImages(existing.images);
-        if (existing.video_url) setVideoUrl(existing.video_url);
-        setLocationId(existing.location_id);
-        setPickupAvailable(existing.pickup_available);
-        setDeliveryAvailable(existing.delivery_available);
-        if (existing.strain) setStrain(existing.strain);
-        if (existing.water_type) setWaterType(existing.water_type);
-        if (existing.temperature) setTemperature(existing.temperature);
-        if (existing.ph) setPh(existing.ph);
-        if (existing.brand) setBrand(existing.brand);
-        if (existing.model) setModel(existing.model);
-        if (existing.service_type) setServiceType(existing.service_type);
-      }
+    if (!id) return;
+
+    const hydrate = (existing: Listing) => {
+      setExistingListing(existing);
+      setCategoryId(existing.category_id);
+      if (existing.species_id) setSpeciesId(existing.species_id);
+      if (existing.variety_id) setVarietyId(existing.variety_id);
+      setTitle(existing.title);
+      setDescription(existing.description);
+      setUnitType(existing.unit_type);
+      setSellingPrice(String(existing.selling_price));
+      if (existing.original_price) setOriginalPrice(String(existing.original_price));
+      setStockQuantity(String(existing.stock_quantity));
+      if (existing.images) setImages(existing.images);
+      if (existing.video_url) setVideoUrl(existing.video_url);
+      setLocationId(existing.location_id);
+      setPickupAvailable(existing.pickup_available);
+      setDeliveryAvailable(existing.delivery_available);
+      if (existing.strain) setStrain(existing.strain);
+      if (existing.water_type) setWaterType(existing.water_type);
+      if (existing.temperature) setTemperature(existing.temperature);
+      if (existing.ph) setPh(existing.ph);
+      if (existing.brand) setBrand(existing.brand);
+      if (existing.model) setModel(existing.model);
+      if (existing.service_type) setServiceType(existing.service_type);
+    };
+
+    const existing = dbService.getListingById(id);
+    if (existing) {
+      hydrate(existing);
+    } else {
+      dbService.syncWithSupabase().then(() => {
+        const synced = dbService.getListingById(id);
+        if (synced) hydrate(synced);
+      }).catch(() => {});
     }
   }, [id]);
 
@@ -221,7 +233,9 @@ export const ListingFormPage: React.FC = () => {
     setImages(updated.length > 0 ? updated : ['/assets/other ornamental fishes.jpg']);
   };
 
-  const handleSaveListing = (submitForReview: boolean = true) => {
+  const handleSaveListing = async (submitForReview: boolean = true) => {
+    if (isSubmitting) return;
+
     if (!title.trim()) {
       showToast({ type: 'error', title: 'Title Required', message: 'Please enter a product title.' });
       setCurrentStep(2);
@@ -266,55 +280,94 @@ export const ListingFormPage: React.FC = () => {
       return;
     }
 
-    if (isEditing && id) {
-      const result = dbService.saveListingWithChangeCheck(id, {
+    setIsSubmitting(true);
+
+    try {
+      if (isEditing && id) {
+        const result = await dbService.saveListingWithChangeCheckAsync(id, {
+          ...previewListing,
+          status: submitForReview ? 'PENDING_REVIEW' : previewListing.status,
+        });
+
+        if (!result.success) {
+          showToast({
+            type: 'error',
+            title: 'Cloud Sync Failed',
+            message: result.error
+              ? `Could not save listing to server: ${result.error}`
+              : 'Could not save listing to server. Please check connection and try again.',
+          });
+          return;
+        }
+
+        showToast({
+          type: 'success',
+          title: result.statusChanged ? 'Submitted for Review' : 'Listing Updated',
+          message: result.message,
+        });
+
+        navigate('/seller/listings');
+        return;
+      }
+
+      const listingToSave: Listing = {
         ...previewListing,
-        status: submitForReview ? 'PENDING_REVIEW' : previewListing.status,
+        id: `lst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        seller_id: user?.id || 'usr_seller_001',
+        status: submitForReview ? 'PENDING_REVIEW' : 'DRAFT',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const saveRes = await dbService.saveListingAsync(listingToSave);
+      if (!saveRes.success) {
+        showToast({
+          type: 'error',
+          title: 'Submission Failed',
+          message: saveRes.error
+            ? `Could not upload listing to server: ${saveRes.error}`
+            : 'Could not upload listing to server. Please check your internet connection and try again.',
+        });
+        return;
+      }
+
+      dbService.addAuditLog({
+        id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        admin_id: user?.id || 'usr_seller',
+        admin_name: user?.name || 'Seller',
+        action: 'LISTING_CREATED',
+        target_type: 'LISTING',
+        target_id: listingToSave.id,
+        target_name: listingToSave.title,
+        new_status: listingToSave.status,
+        reason: submitForReview ? 'Submitted for Admin Moderation' : 'Saved as Draft',
+        timestamp: new Date().toISOString(),
       });
+
+      if (submitForReview) {
+        dbService.createNotification({
+          recipient_user_id: 'ADMIN',
+          type: 'SYSTEM_ALERT',
+          title: 'New Product Listing Awaiting Approval',
+          message: `${seller?.business_name || user?.name || 'A seller'} submitted "${listingToSave.title}" (₹${listingToSave.selling_price}) for moderation.`,
+          related_entity_type: 'LISTING',
+          related_entity_id: listingToSave.id,
+          action_url: `/admin/listings/review/${listingToSave.id}`,
+        });
+      }
 
       showToast({
         type: 'success',
-        title: result.statusChanged ? 'Submitted for Review' : 'Listing Updated',
-        message: result.message,
+        title: submitForReview ? 'Listing Submitted!' : 'Draft Saved',
+        message: submitForReview
+          ? 'Your listing has been submitted to the server for admin approval. Once approved, it will be visible across Dakshina Kannada & Udupi.'
+          : 'Your listing has been saved as draft.',
       });
 
       navigate('/seller/listings');
-      return;
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const listingToSave: Listing = {
-      ...previewListing,
-      id: `lst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      seller_id: user?.id || 'usr_seller_001',
-      status: submitForReview ? 'PENDING_REVIEW' : 'DRAFT',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    dbService.saveListing(listingToSave);
-
-    dbService.addAuditLog({
-      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      admin_id: user?.id || 'usr_seller',
-      admin_name: user?.name || 'Seller',
-      action: 'LISTING_CREATED',
-      target_type: 'LISTING',
-      target_id: listingToSave.id,
-      target_name: listingToSave.title,
-      new_status: listingToSave.status,
-      reason: submitForReview ? 'Submitted for Admin Moderation' : 'Saved as Draft',
-      timestamp: new Date().toISOString(),
-    });
-
-    showToast({
-      type: 'success',
-      title: submitForReview ? 'Listing Submitted!' : 'Draft Saved',
-      message: submitForReview
-        ? 'Your listing has been submitted for admin approval. Once approved, it will be visible across Dakshina Kannada & Udupi.'
-        : 'Your listing has been saved as draft.',
-    });
-
-    navigate('/seller/listings');
   };
 
   return (
@@ -1028,20 +1081,31 @@ export const ListingFormPage: React.FC = () => {
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => handleSaveListing(false)}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-ocean-850 text-slate-300 border border-ocean-700 text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-ocean-850 text-slate-300 border border-ocean-700 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Save as Draft</span>
+                  <span>{isSubmitting ? 'Saving...' : 'Save as Draft'}</span>
                 </button>
 
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => handleSaveListing(true)}
-                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 text-xs font-bold shadow-glow-cyan flex items-center justify-center gap-1.5"
+                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 text-xs font-bold shadow-glow-cyan flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Submit for Admin Approval</span>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Submitting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Submit for Admin Approval</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

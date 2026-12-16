@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
 import { AdminNav } from '../../components/admin/AdminNav';
@@ -28,7 +28,14 @@ export const AdminReportsPage: React.FC = () => {
   const [internalNotes, setInternalNotes] = useState<string>('');
   const [sellerMessage, setSellerMessage] = useState<string>('');
 
-  const reports = dbService.getReports();
+  const [reports, setReports] = useState(() => dbService.getReports());
+
+  useEffect(() => {
+    const refresh = () => setReports(dbService.getReports());
+    const unsub = dbService.subscribe(refresh);
+    dbService.syncWithSupabase().then(refresh).catch(() => {});
+    return unsub;
+  }, []);
 
   const filteredReports = reports.filter((r) => {
     const matchStatus = filterStatus === 'ALL' || r.status === filterStatus;

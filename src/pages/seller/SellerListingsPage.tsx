@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { UNIT_TYPE_LABELS } from '../../types/listing';
@@ -14,6 +16,7 @@ import {
   Search,
   ExternalLink,
   Package,
+  RefreshCw,
 } from 'lucide-react';
 
 export const SellerListingsPage: React.FC = () => {
@@ -23,6 +26,34 @@ export const SellerListingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [refreshKey, setRefreshKey] = useState<number>(0);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+
+  const syncFromCloud = useCallback(async () => {
+    if (!isSupabaseConfigured()) return;
+    setIsSyncing(true);
+    try {
+      await dbService.syncWithSupabase();
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubDb = dbService.subscribe(() => setRefreshKey((k) => k + 1));
+    syncFromCloud();
+
+    if (!user) return unsubDb;
+
+    const unsubListings = realtimeService.subscribeToListingUpdates(user.id, () => {
+      syncFromCloud();
+    });
+
+    return () => {
+      unsubDb();
+      unsubListings();
+    };
+  }, [user, syncFromCloud]);
 
   const rawListings = useMemo(() => {
     return user ? dbService.getListingsBySeller(user.id) : [];
@@ -105,13 +136,26 @@ export const SellerListingsPage: React.FC = () => {
             </p>
           </div>
 
-          <Link
-            to="/seller/listings/new"
-            className="px-5 py-3 rounded-2xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-2 transition-all flex-shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Listing</span>
-          </Link>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {isSupabaseConfigured() && (
+              <button
+                type="button"
+                onClick={syncFromCloud}
+                disabled={isSyncing}
+                className="px-3.5 py-3 rounded-2xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
+                <span>{isSyncing ? 'Syncing...' : 'Sync'}</span>
+              </button>
+            )}
+            <Link
+              to="/seller/listings/new"
+              className="px-5 py-3 rounded-2xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-2 transition-all flex-shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Listing</span>
+            </Link>
+          </div>
         </div>
 
         {/* Status Tabs */}

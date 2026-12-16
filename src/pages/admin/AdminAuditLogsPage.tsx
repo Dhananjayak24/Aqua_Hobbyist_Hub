@@ -9,7 +9,11 @@ export const AdminAuditLogsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
-    setLogs(dbService.getAuditLogs());
+    const refresh = () => setLogs(dbService.getAuditLogs());
+    refresh();
+    const unsub = dbService.subscribe(refresh);
+    dbService.syncWithSupabase().then(refresh).catch(() => {});
+    return unsub;
   }, []);
 
   const filteredLogs = logs.filter((log) => {

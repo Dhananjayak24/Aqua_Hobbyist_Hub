@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { AdminNav } from '../../components/admin/AdminNav';
@@ -14,6 +16,8 @@ import {
   Check,
   XCircle,
   AlertOctagon,
+  RefreshCw,
+  Cloud,
 } from 'lucide-react';
 
 export const AdminSellersPage: React.FC = () => {
@@ -23,6 +27,7 @@ export const AdminSellersPage: React.FC = () => {
   const [sellers, setSellers] = useState<SellerProfile[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   // Selected Seller Modal State
   const [selectedSeller, setSelectedSeller] = useState<SellerProfile | null>(null);
@@ -30,12 +35,51 @@ export const AdminSellersPage: React.FC = () => {
   const [actionReason, setActionReason] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  const loadSellers = () => {
+  const loadSellers = async (showSyncToast = false) => {
     setSellers(dbService.getSellers());
+
+    if (isSupabaseConfigured()) {
+      setIsSyncing(true);
+      try {
+        const res = await dbService.syncWithSupabase();
+        setSellers(dbService.getSellers());
+        if (showSyncToast) {
+          showToast({
+            type: res.success ? 'success' : 'warning',
+            title: res.success ? 'Cloud Synced' : 'Partial Sync',
+            message: res.success
+              ? 'Latest seller registrations fetched from cloud.'
+              : res.error || 'Some tables failed to sync.',
+          });
+        }
+      } catch (err) {
+        console.warn('Sync notice:', err);
+      } finally {
+        setIsSyncing(false);
+      }
+    }
   };
 
   useEffect(() => {
     loadSellers();
+
+    const unsubDb = dbService.subscribe(() => {
+      setSellers(dbService.getSellers());
+    });
+
+    const unsubscribe = realtimeService.subscribeToSellerRegistrations(() => {
+      loadSellers();
+      showToast({
+        type: 'info',
+        title: 'New Seller Update',
+        message: 'A seller registration or status update was received.',
+      });
+    });
+
+    return () => {
+      unsubDb();
+      unsubscribe();
+    };
   }, []);
 
   const filteredSellers = sellers.filter((s) => {
@@ -61,7 +105,7 @@ export const AdminSellersPage: React.FC = () => {
     setActionReason('');
   };
 
-  const handleExecuteStatusChange = (newStatus: SellerStatus) => {
+  const handleExecuteStatusChange = async (newStatus: SellerStatus) => {
     if (!selectedSeller || !user) return;
 
     if ((newStatus === 'REJECTED' || newStatus === 'SUSPENDED') && !actionReason.trim()) {
@@ -109,15 +153,35 @@ export const AdminSellersPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-ocean-800/80">
           <div>
-            <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30">
-              Seller Management
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30">
+                Seller Management
+              </span>
+              {isSupabaseConfigured() && (
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                  <Cloud className="w-3 h-3" />
+                  <span>Cloud Active</span>
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-heading mt-1">
               Breeder & Store Verification Portal
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               Review seller applications, physical farm legitimacy, and manage marketplace access
             </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadSellers(true)}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all disabled:opacity-50 shadow-md"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Cloud Data'}</span>
+            </button>
           </div>
         </div>
 

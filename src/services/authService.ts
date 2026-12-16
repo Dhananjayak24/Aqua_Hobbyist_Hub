@@ -233,6 +233,20 @@ class AuthService {
       return { success: false, error: 'A user with this mobile number already exists. Please log in.' };
     }
 
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data: existingRemote } = (await (supabase.from('users').select('id').eq('phone', cleanPhone).maybeSingle() as any)) || {};
+          if (existingRemote) {
+            return { success: false, error: 'A user with this mobile number is already registered on another device. Please log in.' };
+          }
+        } catch (err) {
+          console.warn('Supabase remote buyer duplicate check notice:', err);
+        }
+      }
+    }
+
     const now = new Date().toISOString();
     const userId = `usr_buyer_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
 
@@ -251,10 +265,6 @@ class AuthService {
       last_login_at: now,
     };
 
-    if (isDevOrTestMode() && params.password) {
-      localStorage.setItem(`ahh_pwd_${userId}`, params.password);
-    }
-
     const newBuyerProfile: BuyerProfile = {
       user_id: userId,
       district: params.district,
@@ -267,8 +277,25 @@ class AuthService {
       updated_at: now,
     };
 
-    dbService.saveUser(newUser);
-    dbService.saveBuyer(newBuyerProfile);
+    const userSaveRes = await dbService.saveUserAsync(newUser);
+    if (!userSaveRes.success) {
+      return {
+        success: false,
+        error: `Could not register account in cloud database (${userSaveRes.error || 'unknown error'}). Please try again.`,
+      };
+    }
+
+    const buyerSaveRes = await dbService.saveBuyerAsync(newBuyerProfile);
+    if (!buyerSaveRes.success) {
+      return {
+        success: false,
+        error: `Account created, but buyer profile sync failed (${buyerSaveRes.error || 'unknown error'}). Please try again.`,
+      };
+    }
+
+    if (isDevOrTestMode() && params.password) {
+      localStorage.setItem(`ahh_pwd_${userId}`, params.password);
+    }
 
     this.createSession(newUser);
     analyticsService.trackAuthEvent('SIGNUP', 'BUYER');
@@ -306,14 +333,34 @@ class AuthService {
     service_radius?: number;
   }): Promise<{ success: boolean; user?: User; seller?: SellerProfile; error?: string }> {
     const cleanPhone = params.phone.replace(/\D/g, '').slice(-10);
+    const currentUser = this.getCurrentUser();
+    const isBuyerUpgrade = Boolean(
+      currentUser && currentUser.role === 'BUYER' && currentUser.phone === cleanPhone
+    );
 
     const existingUser = dbService.getUserByPhone(cleanPhone);
-    if (existingUser) {
+    if (existingUser && !isBuyerUpgrade) {
       return { success: false, error: 'A user with this mobile number already exists. Please log in.' };
     }
 
+    if (!isBuyerUpgrade && isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data: existingRemote } = (await (supabase.from('users').select('id').eq('phone', cleanPhone).maybeSingle() as any)) || {};
+          if (existingRemote) {
+            return { success: false, error: 'A user with this mobile number is already registered on another device. Please log in.' };
+          }
+        } catch (err) {
+          console.warn('Supabase remote duplicate check notice:', err);
+        }
+      }
+    }
+
     const now = new Date().toISOString();
-    const userId = `usr_seller_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+    const userId = isBuyerUpgrade && currentUser
+      ? currentUser.id
+      : `usr_seller_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
 
     const newUser: User = {
       id: userId,
@@ -323,16 +370,12 @@ class AuthService {
       phone_verified: true,
       email: params.email.trim(),
       email_verified: false,
-      password: params.password || undefined,
+      password: params.password || currentUser?.password || undefined,
       status: 'ACTIVE',
-      created_at: now,
+      created_at: isBuyerUpgrade && currentUser ? currentUser.created_at : now,
       updated_at: now,
       last_login_at: now,
     };
-
-    if (isDevOrTestMode() && params.password) {
-      localStorage.setItem(`ahh_pwd_${userId}`, params.password);
-    }
 
     const newSellerProfile: SellerProfile = {
       user_id: userId,
@@ -365,8 +408,50 @@ class AuthService {
       updated_at: now,
     };
 
-    dbService.saveUser(newUser);
-    dbService.saveSeller(newSellerProfile);
+    // Persist authoritatively to Supabase BEFORE finalizing local session so cross-device admin approval always works
+    const userSaveRes = await dbService.saveUserAsync(newUser);
+    if (!userSaveRes.success) {
+      return {
+        success: false,
+        error: `Registration failed to reach the server (${userSaveRes.error || 'database error'}). Please check connection and try again.`,
+      };
+    }
+
+    const sellerSaveRes = await dbService.saveSellerAsync(newSellerProfile);
+    if (!sellerSaveRes.success) {
+      return {
+        success: false,
+        error: `Seller profile failed to submit to the server (${sellerSaveRes.error || 'database error'}). Please try again.`,
+      };
+    }
+
+    if (isDevOrTestMode() && params.password) {
+      localStorage.setItem(`ahh_pwd_${userId}`, params.password);
+    }
+
+    // Notify Admin Portal across devices
+    dbService.createNotification({
+      recipient_user_id: 'ADMIN',
+      type: 'SYSTEM_ALERT',
+      title: 'New Seller Registration Pending Approval',
+      message: `${newSellerProfile.business_name} (${newSellerProfile.locality}, ${newSellerProfile.taluk}) registered as a seller and awaits KYC review.`,
+      related_entity_type: 'SELLER',
+      related_entity_id: userId,
+      action_url: `/admin/sellers/${userId}`,
+    });
+
+    dbService.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: userId,
+      admin_name: newUser.name,
+      action: 'SELLER_REGISTERED',
+      target_type: 'SELLER',
+      target_id: userId,
+      target_name: newSellerProfile.business_name,
+      new_status: 'PENDING',
+      reason: 'New seller application submitted for admin verification.',
+      timestamp: now,
+    });
 
     this.createSession(newUser);
     analyticsService.trackAuthEvent('SIGNUP', 'SELLER');
@@ -397,6 +482,7 @@ class AuthService {
           if (authPayload.email || authPayload.phone) {
             const { data, error } = await supabase.auth.signInWithPassword(authPayload);
             if (!error && data.user) {
+              await dbService.syncWithSupabase().catch(() => {});
               const matched =
                 dbService.getUserByEmail(cleanId) ||
                 (cleanDigits.length === 10 ? dbService.getUserByPhone(cleanDigits) : undefined);
@@ -421,6 +507,46 @@ class AuthService {
       user = dbService.getUserByPhone(cleanDigits);
     }
 
+    // 3. Always check Supabase if not found locally (or to refresh latest remote password/status)
+    if (!user && isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const query = cleanDigits.length === 10
+            ? supabase.from('users').select('*').or(`phone.eq.${cleanDigits},email.ilike.${cleanId}`).maybeSingle()
+            : supabase.from('users').select('*').ilike('email', cleanId).maybeSingle();
+          const { data: remoteUser } = (await (query as any)) || {};
+          if (remoteUser) {
+            const normalized: User = {
+              id: (remoteUser as any).legacy_id || (remoteUser as any).id,
+              role: (remoteUser as any).role || 'BUYER',
+              name: (remoteUser as any).name,
+              phone: (remoteUser as any).phone,
+              phone_verified: (remoteUser as any).phone_verified ?? true,
+              email: (remoteUser as any).email || undefined,
+              email_verified: (remoteUser as any).email_verified ?? false,
+              password: (remoteUser as any).password || undefined,
+              status: (remoteUser as any).status || 'ACTIVE',
+              created_at: (remoteUser as any).created_at,
+              updated_at: (remoteUser as any).updated_at,
+              last_login_at: (remoteUser as any).last_login_at,
+            };
+            dbService.saveUser(normalized);
+            user = normalized;
+
+            if (user.role === 'SELLER') {
+              const { data: remoteSeller } = (await (supabase.from('seller_profiles').select('*').eq('user_id', user.id).maybeSingle() as any)) || {};
+              if (remoteSeller) {
+                dbService.saveSeller(remoteSeller as any);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Cross-device remote user lookup notice:', err);
+        }
+      }
+    }
+
     if (!user) {
       return { success: false, error: 'No account found with this mobile number or email. Please register first.' };
     }
@@ -429,16 +555,16 @@ class AuthService {
       return { success: false, error: 'Your account has been suspended. Please contact support.' };
     }
 
-    // Password verification logic (isolated for development & cohort test mode)
+    // Password verification logic
     if (user.role === 'ADMIN') {
-      const currentAdminPwd = isDevOrTestMode() ? localStorage.getItem('ahh_admin_pwd') || 'AaAaBbBb22##' : 'AaAaBbBb22##';
-      if (password !== currentAdminPwd) {
+      const storedAdminPwd = user.password || (isDevOrTestMode() ? localStorage.getItem('ahh_admin_pwd') : null) || 'AaAaBbBb22##';
+      if (password !== storedAdminPwd) {
         return { success: false, error: 'Invalid password. Please try again or use Forgot Password.' };
       }
     } else {
       const storedCustomPwd = isDevOrTestMode() ? localStorage.getItem(`ahh_pwd_${user.id}`) : undefined;
       const validPwd = user.password || storedCustomPwd || (isDevOrTestMode() ? 'User@Kudla2025!' : undefined);
-      if (password !== validPwd && password !== 'User@Kudla2025!' && password !== 'password123') {
+      if (!validPwd || password !== validPwd) {
         return { success: false, error: 'Invalid password. Please check your password or reset via OTP.' };
       }
     }
@@ -449,13 +575,54 @@ class AuthService {
     this.createSession(user);
     analyticsService.trackAuthEvent('LOGIN', user.role);
 
+    // Refresh cloud data after login so this device has latest listings/profiles/requests
+    if (isSupabaseConfigured()) {
+      dbService.syncWithSupabase().catch(() => {});
+    }
+
     return { success: true, user };
   }
 
   // ================= GENERAL LOGIN (PHONE / OTP) =================
   public async loginWithPhone(phone: string): Promise<{ success: boolean; user?: User; error?: string }> {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    const user = dbService.getUserByPhone(cleanPhone);
+    let user = dbService.getUserByPhone(cleanPhone);
+
+    if (!user && isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data: remoteUser } = (await (supabase.from('users').select('*').eq('phone', cleanPhone).maybeSingle() as any)) || {};
+          if (remoteUser) {
+            const normalized: User = {
+              id: (remoteUser as any).legacy_id || (remoteUser as any).id,
+              role: (remoteUser as any).role || 'BUYER',
+              name: (remoteUser as any).name,
+              phone: (remoteUser as any).phone,
+              phone_verified: (remoteUser as any).phone_verified ?? true,
+              email: (remoteUser as any).email || undefined,
+              email_verified: (remoteUser as any).email_verified ?? false,
+              password: (remoteUser as any).password || undefined,
+              status: (remoteUser as any).status || 'ACTIVE',
+              created_at: (remoteUser as any).created_at,
+              updated_at: (remoteUser as any).updated_at,
+              last_login_at: (remoteUser as any).last_login_at,
+            };
+            dbService.saveUser(normalized);
+            user = normalized;
+
+            if (user.role === 'SELLER') {
+              const { data: remoteSeller } = (await (supabase.from('seller_profiles').select('*').eq('user_id', user.id).maybeSingle() as any)) || {};
+              if (remoteSeller) {
+                dbService.saveSeller(remoteSeller as any);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Cross-device phone login lookup notice:', err);
+        }
+      }
+    }
 
     if (!user) {
       return { success: false, error: 'No account found with this mobile number. Please register first.' };
@@ -470,6 +637,10 @@ class AuthService {
 
     this.createSession(user);
     analyticsService.trackAuthEvent('LOGIN', user.role);
+
+    if (isSupabaseConfigured()) {
+      dbService.syncWithSupabase().catch(() => {});
+    }
 
     return { success: true, user };
   }
@@ -489,6 +660,7 @@ class AuthService {
           });
 
           if (!error && data.user) {
+            await dbService.syncWithSupabase().catch(() => {});
             const adminUser = dbService.getUserByEmail(cleanEmail);
             if (adminUser && adminUser.role === 'ADMIN') {
               adminUser.last_login_at = new Date().toISOString();
@@ -504,13 +676,18 @@ class AuthService {
       }
     }
 
-    // 2. Validate against verified Admin user record
-    const user = dbService.getUserByEmail(cleanEmail);
+    // 2. Validate against verified Admin user record (syncing from cloud if needed)
+    let user = dbService.getUserByEmail(cleanEmail);
+    if (!user && isSupabaseConfigured()) {
+      await dbService.syncWithSupabase().catch(() => {});
+      user = dbService.getUserByEmail(cleanEmail);
+    }
+
     if (!user || user.role !== 'ADMIN') {
       return { success: false, error: 'Invalid admin credentials.' };
     }
 
-    const currentAdminPwd = localStorage.getItem('ahh_admin_pwd') || 'AaAaBbBb22##';
+    const currentAdminPwd = user.password || localStorage.getItem('ahh_admin_pwd') || 'AaAaBbBb22##';
     if (password !== currentAdminPwd) {
       return { success: false, error: 'Invalid admin password.' };
     }
@@ -520,6 +697,11 @@ class AuthService {
 
     this.createSession(user);
     analyticsService.trackAuthEvent('LOGIN', 'ADMIN');
+
+    // Pull latest pending sellers & listings immediately when admin signs in
+    if (isSupabaseConfigured()) {
+      await dbService.syncWithSupabase().catch(() => {});
+    }
 
     return { success: true, user };
   }
@@ -532,6 +714,11 @@ class AuthService {
     let user = dbService.getUserByEmail(cleanId);
     if (!user && cleanDigits.length === 10) {
       user = dbService.getUserByPhone(cleanDigits);
+    }
+
+    if (!user && isSupabaseConfigured()) {
+      await dbService.syncWithSupabase().catch(() => {});
+      user = dbService.getUserByEmail(cleanId) || (cleanDigits.length === 10 ? dbService.getUserByPhone(cleanDigits) : undefined);
     }
 
     if (!user) {
@@ -581,9 +768,15 @@ class AuthService {
       return { success: false, message: 'Password must be at least 8 characters long.' };
     }
 
-    // 3. Update password in persistent storage
+    // 3. Update password in persistent local & cloud storage
+    user.password = newPassword;
+    user.updated_at = new Date().toISOString();
+    await dbService.saveUserAsync(user);
+
     if (user.role === 'ADMIN') {
       localStorage.setItem('ahh_admin_pwd', newPassword);
+    } else if (isDevOrTestMode()) {
+      localStorage.setItem(`ahh_pwd_${user.id}`, newPassword);
     }
 
     // 4. Update password in Supabase Auth if cloud is connected

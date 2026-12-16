@@ -28,6 +28,9 @@ export const AdminUsersPage: React.FC = () => {
 
   useEffect(() => {
     loadUsers();
+    const unsub = dbService.subscribe(loadUsers);
+    dbService.syncWithSupabase().then(loadUsers).catch(() => {});
+    return unsub;
   }, []);
 
   const filteredUsers = users.filter((u) => {

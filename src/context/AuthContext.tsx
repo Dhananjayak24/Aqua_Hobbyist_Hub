@@ -114,6 +114,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const currentUser = authService.getCurrentUser();
     loadUserData(currentUser);
     setIsLoading(false);
+
+    const unsubscribe = dbService.subscribe(() => {
+      const freshUser = authService.getCurrentUser();
+      loadUserData(freshUser);
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [loadUserData]);
 
   const loginWithPassword = async (identifier: string, pass: string) => {

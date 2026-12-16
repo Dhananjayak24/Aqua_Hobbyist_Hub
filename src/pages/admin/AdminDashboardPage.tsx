@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { AdminNav } from '../../components/admin/AdminNav';
 import {
   Users,
@@ -12,6 +14,8 @@ import {
   Flame,
   ShieldAlert,
   Home,
+  RefreshCw,
+  Cloud,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
@@ -28,8 +32,9 @@ export const AdminDashboardPage: React.FC = () => {
     dbService.getReports().filter((r) => r.status === 'OPEN' || r.status === 'INVESTIGATING')
   );
   const [recentAuditLogs, setRecentAuditLogs] = useState(dbService.getAuditLogs().slice(0, 6));
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
-  const loadData = () => {
+  const loadData = useCallback(() => {
     setKpis(dbService.getAdminKpis());
     setPendingListings(
       dbService.getListings().filter((l) => l.status === 'PENDING_REVIEW' || l.status === 'REQUEST_CHANGES')
@@ -41,11 +46,61 @@ export const AdminDashboardPage: React.FC = () => {
       dbService.getReports().filter((r) => r.status === 'OPEN' || r.status === 'INVESTIGATING')
     );
     setRecentAuditLogs(dbService.getAuditLogs().slice(0, 6));
-  };
+  }, []);
+
+  const syncFromCloud = useCallback(async (showSyncToast = false) => {
+    loadData();
+    if (!isSupabaseConfigured()) return;
+
+    setIsSyncing(true);
+    try {
+      const res = await dbService.syncWithSupabase();
+      loadData();
+      if (showSyncToast) {
+        showToast({
+          type: res.success ? 'success' : 'warning',
+          title: res.success ? 'Cloud Synced' : 'Partial Cloud Sync',
+          message: res.success
+            ? 'Fetched latest seller applications, product submissions, and reports from cloud.'
+            : res.error || 'Some tables failed to sync.',
+        });
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [loadData, showToast]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    syncFromCloud(false);
+
+    const unsubDb = dbService.subscribe(loadData);
+    const unsubSellers = realtimeService.subscribeToSellerRegistrations((_row, eventType) => {
+      syncFromCloud(false);
+      if (eventType === 'INSERT') {
+        showToast({
+          type: 'info',
+          title: 'New Seller Request',
+          message: 'A new seller registration just arrived for admin approval.',
+        });
+      }
+    });
+    const unsubListings = realtimeService.subscribeToAllListings((_row, eventType) => {
+      syncFromCloud(false);
+      if (eventType === 'INSERT') {
+        showToast({
+          type: 'info',
+          title: 'New Product Submission',
+          message: 'A seller just uploaded a new product listing awaiting review.',
+        });
+      }
+    });
+
+    return () => {
+      unsubDb();
+      unsubSellers();
+      unsubListings();
+    };
+  }, [syncFromCloud, loadData, showToast]);
 
   const handleResetData = () => {
     if (window.confirm('Reset database to initial seed data? All custom additions will be refreshed.')) {
@@ -69,10 +124,18 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Page Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-ocean-800/80">
           <div>
-            <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30 flex items-center gap-1.5 w-fit">
-              <Flame className="w-3.5 h-3.5" />
-              <span>Operations Overview</span>
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] uppercase tracking-widest font-bold text-cyanGlow bg-aqua-950/80 px-2.5 py-0.5 rounded-full border border-aqua-500/30 flex items-center gap-1.5 w-fit">
+                <Flame className="w-3.5 h-3.5" />
+                <span>Operations Overview</span>
+              </span>
+              {isSupabaseConfigured() && (
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                  <Cloud className="w-3 h-3" />
+                  <span>Cloud Active</span>
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-heading mt-1">
               Admin Command Center
             </h1>
@@ -82,6 +145,18 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {isSupabaseConfigured() && (
+              <button
+                type="button"
+                onClick={() => syncFromCloud(true)}
+                disabled={isSyncing}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
+                <span>{isSyncing ? 'Syncing...' : 'Sync Cloud Data'}</span>
+              </button>
+            )}
+
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all"

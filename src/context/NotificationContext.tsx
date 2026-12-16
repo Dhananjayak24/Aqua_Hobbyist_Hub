@@ -34,6 +34,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     if (!user) return;
 
+    const unsubDb = dbService.subscribe(refreshNotifications);
+
     // Supabase Realtime Subscription for instantaneous notifications
     const unsubscribe = realtimeService.subscribeToNotifications(user.id, role, (newNotif) => {
       setNotifications((prev) => {
@@ -42,10 +44,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       });
     });
 
-    // Fallback polling every 20s
-    const interval = setInterval(refreshNotifications, 20000);
+    // Periodic cloud sync & fallback polling every 30s
+    const interval = setInterval(() => {
+      dbService.syncWithSupabase().then(refreshNotifications).catch(refreshNotifications);
+    }, 30000);
 
     return () => {
+      unsubDb();
       unsubscribe();
       clearInterval(interval);
     };

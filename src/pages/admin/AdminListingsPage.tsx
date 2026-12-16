@@ -1,6 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { useToast } from '../../context/ToastContext';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { UNIT_TYPE_LABELS } from '../../types/listing';
 import {
@@ -9,14 +12,66 @@ import {
   AlertCircle,
   Search,
   ArrowRight,
+  RefreshCw,
+  Cloud,
 } from 'lucide-react';
 
 export const AdminListingsPage: React.FC = () => {
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<string>('PENDING_REVIEW');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [listings, setListings] = useState(() => dbService.getListings());
+  const [sellers, setSellers] = useState(() => dbService.getSellers());
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
-  const listings = dbService.getListings();
-  const sellers = dbService.getSellers();
+  const refreshLocal = useCallback(() => {
+    setListings(dbService.getListings());
+    setSellers(dbService.getSellers());
+  }, []);
+
+  const syncFromCloud = useCallback(async (showSyncToast = false) => {
+    refreshLocal();
+    if (!isSupabaseConfigured()) return;
+
+    setIsSyncing(true);
+    try {
+      const res = await dbService.syncWithSupabase();
+      refreshLocal();
+      if (showSyncToast) {
+        showToast({
+          type: res.success ? 'success' : 'warning',
+          title: res.success ? 'Cloud Synced' : 'Partial Cloud Sync',
+          message: res.success
+            ? 'Latest seller product submissions fetched from cloud.'
+            : res.error || 'Some tables failed to sync.',
+        });
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [refreshLocal, showToast]);
+
+  useEffect(() => {
+    syncFromCloud(false);
+
+    const unsubDb = dbService.subscribe(refreshLocal);
+    const unsubListings = realtimeService.subscribeToAllListings((_row, eventType) => {
+      syncFromCloud(false);
+      if (eventType === 'INSERT') {
+        showToast({
+          type: 'info',
+          title: 'New Listing Submitted',
+          message: 'A seller just uploaded a new product awaiting approval.',
+        });
+      }
+    });
+
+    return () => {
+      unsubDb();
+      unsubListings();
+    };
+  }, [syncFromCloud, refreshLocal, showToast]);
+
   const sellerMap = useMemo(() => new Map(sellers.map((s) => [s.user_id, s])), [sellers]);
 
   const filtered = useMemo(() => {
@@ -62,6 +117,21 @@ export const AdminListingsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {isSupabaseConfigured() && (
+              <span className="text-[10px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                <Cloud className="w-3 h-3" />
+                <span>Cloud Active</span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => syncFromCloud(true)}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Cloud'}</span>
+            </button>
             <span className="text-xs font-mono font-bold text-cyanGlow px-3 py-1.5 rounded-xl bg-ocean-900 border border-ocean-700">
               {counts.pending} Pending Review
             </span>

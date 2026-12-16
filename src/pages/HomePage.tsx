@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HeroSection } from '../components/home/HeroSection';
 import { CategoryGrid } from '../components/home/CategoryGrid';
 import { NearbyMarketplaceSection } from '../components/home/NearbyMarketplaceSection';
@@ -12,15 +12,21 @@ import { LocalSellers } from '../components/home/LocalSellers';
 import { WhyJoinSection } from '../components/home/WhyJoinSection';
 import { AdSenseSlot } from '../components/common/AdSenseSlot';
 import { analyticsService } from '../services/analyticsService';
+import { dbService } from '../services/dbService';
 import { SEO } from '../components/common/SEO';
 
 export const HomePage: React.FC = () => {
+  const [syncVersion, setSyncVersion] = useState(0);
+
   useEffect(() => {
     analyticsService.trackPageView('/');
+    const unsub = dbService.subscribe(() => setSyncVersion((v) => v + 1));
+    dbService.syncWithSupabase().catch(() => {});
+    return unsub;
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" key={syncVersion}>
       <SEO
         title="Coastal Karnataka's Local Fish Marketplace"
         description="Connect with verified ornamental fish breeders, aquarium hobbyists, accessories, and tank services across Mangalore, Udupi, and Coastal Karnataka."

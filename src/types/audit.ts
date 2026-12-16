@@ -1,4 +1,5 @@
 export type AuditAction =
+  | 'SELLER_REGISTERED'
   | 'SELLER_APPROVED'
   | 'SELLER_REJECTED'
   | 'SELLER_SUSPENDED'

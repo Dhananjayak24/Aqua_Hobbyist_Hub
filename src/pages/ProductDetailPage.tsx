@@ -42,14 +42,21 @@ export const ProductDetailPage: React.FC = () => {
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState<boolean>(false);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState<boolean>(false);
+  const [syncVersion, setSyncVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const unsub = dbService.subscribe(() => setSyncVersion((v) => v + 1));
+    dbService.syncWithSupabase().catch(() => {});
+    return unsub;
+  }, [id]);
 
   const listing = useMemo(() => {
     return id ? dbService.getListingById(id) : undefined;
-  }, [id]);
+  }, [id, syncVersion]);
 
   const seller = useMemo(() => {
     return listing ? dbService.getSellerByUserId(listing.seller_id) : undefined;
-  }, [listing]);
+  }, [listing, syncVersion]);
 
   const category = useMemo(() => {
     return listing ? dbService.getCategories().find((c) => c.id === listing.category_id) : undefined;

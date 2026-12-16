@@ -415,9 +415,38 @@ const SEED_PROMOTION_AUDITS: PromotionAuditLog[] = [
 
 class DatabaseService {
   private initialized = false;
+  private listeners = new Set<() => void>();
+  private syncInFlight: Promise<{ success: boolean; error?: string }> | null = null;
+  private lastSyncedAt: string | null = null;
+  private lastSyncError: string | null = null;
 
   constructor() {
     this.initDatabase();
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitChange(): void {
+    this.listeners.forEach((listener) => {
+      try {
+        listener();
+      } catch (err) {
+        console.warn('DatabaseService listener error:', err);
+      }
+    });
+  }
+
+  public getSyncStatus(): { lastSyncedAt: string | null; lastError: string | null; isSyncing: boolean } {
+    return {
+      lastSyncedAt: this.lastSyncedAt,
+      lastError: this.lastSyncError,
+      isSyncing: this.syncInFlight !== null,
+    };
   }
 
   public initDatabase(): void {
@@ -534,25 +563,58 @@ class DatabaseService {
     }
   }
 
-  // ================= CLOUD SYNCHRONIZATION (PHASE 9A) =================
+  // ================= CLOUD SYNCHRONIZATION (PHASE 9A & MULTI-DEVICE) =================
   public async syncWithSupabase(): Promise<{ success: boolean; error?: string }> {
     if (!isSupabaseConfigured()) {
       return { success: false, error: 'Supabase is not configured' };
     }
 
+    if (this.syncInFlight) {
+      return this.syncInFlight;
+    }
+
+    this.syncInFlight = this.performSyncWithSupabase().finally(() => {
+      this.syncInFlight = null;
+    });
+
+    return this.syncInFlight;
+  }
+
+  private normalizeImages(raw: any): string[] {
+    if (Array.isArray(raw)) {
+      return raw.filter((item) => typeof item === 'string' && item.trim().length > 0);
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((item) => typeof item === 'string' && item.trim().length > 0);
+        }
+      } catch {
+        return [raw];
+      }
+    }
+    return ['/assets/other ornamental fishes.jpg'];
+  }
+
+  private async performSyncWithSupabase(): Promise<{ success: boolean; error?: string }> {
     const supabase = getSupabaseClient();
     if (!supabase) return { success: false, error: 'Supabase client unavailable' };
 
+    const syncErrors: string[] = [];
+
     try {
-      // Sync categories
-      const { data: remoteCategories } = await supabase.from('categories').select('*').order('display_order');
-      if (remoteCategories && remoteCategories.length > 0) {
+      // 1. Sync categories
+      const { data: remoteCategories, error: catErr } = await supabase.from('categories').select('*').order('display_order');
+      if (catErr) syncErrors.push(`categories: ${catErr.message}`);
+      else if (remoteCategories && remoteCategories.length > 0) {
         setItem(STORAGE_KEYS.CATEGORIES, remoteCategories);
       }
 
-      // Sync locations without dropping seed coastal localities
-      const { data: remoteLocations } = await supabase.from('locations').select('*');
-      if (remoteLocations && remoteLocations.length > 0) {
+      // 2. Sync locations without dropping seed coastal localities
+      const { data: remoteLocations, error: locErr } = await supabase.from('locations').select('*');
+      if (locErr) syncErrors.push(`locations: ${locErr.message}`);
+      else if (remoteLocations && remoteLocations.length > 0) {
         const currentLocs = this.getLocations();
         const merged = [...SEED_LOCATIONS];
         currentLocs.forEach((loc) => {
@@ -563,46 +625,360 @@ class DatabaseService {
         remoteLocations.forEach((rl: any) => {
           const idx = merged.findIndex((m) => m.id === rl.id || (m.locality === rl.locality && m.taluk === rl.taluk));
           if (idx >= 0) {
-            merged[idx] = { ...merged[idx], ...rl };
+            merged[idx] = { ...merged[idx], ...rl, active: rl.active ?? rl.is_serviceable ?? true };
           } else {
-            merged.push(rl);
+            merged.push({ ...rl, active: rl.active ?? rl.is_serviceable ?? true });
           }
         });
         setItem(STORAGE_KEYS.LOCATIONS, merged);
       }
 
-      // Sync species
-      const { data: remoteSpecies } = await supabase.from('species').select('*').order('display_order');
-      if (remoteSpecies && remoteSpecies.length > 0) {
+      // 3. Sync species
+      const { data: remoteSpecies, error: spErr } = await supabase.from('species').select('*').order('display_order');
+      if (spErr) syncErrors.push(`species: ${spErr.message}`);
+      else if (remoteSpecies && remoteSpecies.length > 0) {
         setItem(STORAGE_KEYS.SPECIES, remoteSpecies);
       }
 
-      // Sync varieties
-      const { data: remoteVarieties } = await supabase.from('varieties').select('*').order('display_order');
-      if (remoteVarieties && remoteVarieties.length > 0) {
+      // 4. Sync varieties
+      const { data: remoteVarieties, error: varErr } = await supabase.from('varieties').select('*').order('display_order');
+      if (varErr) syncErrors.push(`varieties: ${varErr.message}`);
+      else if (remoteVarieties && remoteVarieties.length > 0) {
         setItem(STORAGE_KEYS.VARIETIES, remoteVarieties);
       }
 
-      // Sync listings
-      const { data: remoteListings } = await supabase.from('listings').select('*').eq('is_deleted', false);
-      if (remoteListings && remoteListings.length > 0) {
-        const localListings = this.getListings();
+      // 5. Sync users (Multi-Device Shared Accounts)
+      const { data: remoteUsers, error: userErr } = await supabase.from('users').select('*');
+      if (userErr) syncErrors.push(`users: ${userErr.message}`);
+      else if (remoteUsers && remoteUsers.length > 0) {
+        const localUsers = this.getUsers();
+        const mergedUsers = [...localUsers];
+        remoteUsers.forEach((ru: any) => {
+          const uId = ru.legacy_id || ru.id;
+          const idx = mergedUsers.findIndex(
+            (u) =>
+              u.id === uId ||
+              u.id === ru.id ||
+              (ru.phone && u.phone === ru.phone) ||
+              (ru.email && u.email?.toLowerCase() === ru.email.toLowerCase())
+          );
+          const normalized: User = {
+            id: uId,
+            role: ru.role || 'BUYER',
+            name: ru.name,
+            phone: ru.phone,
+            phone_verified: ru.phone_verified ?? true,
+            email: ru.email || undefined,
+            email_verified: ru.email_verified ?? false,
+            password: ru.password || undefined,
+            status: ru.status || 'ACTIVE',
+            created_at: ru.created_at,
+            updated_at: ru.updated_at,
+            last_login_at: ru.last_login_at,
+          };
+          if (idx >= 0) {
+            mergedUsers[idx] = { ...mergedUsers[idx], ...normalized };
+          } else {
+            mergedUsers.push(normalized);
+          }
+        });
+        setItem(STORAGE_KEYS.USERS, mergedUsers);
+      }
+
+      // 6. Sync seller profiles (Multi-Device Approvals & Registrations)
+      const { data: remoteSellers, error: sellerErr } = await supabase.from('seller_profiles').select('*');
+      if (sellerErr) syncErrors.push(`seller_profiles: ${sellerErr.message}`);
+      else if (remoteSellers && remoteSellers.length > 0) {
+        const localSellers = this.getSellers();
+        const mergedSellers = [...localSellers];
+        remoteSellers.forEach((rs: any) => {
+          const sId = rs.user_id || rs.legacy_id || rs.id;
+          const idx = mergedSellers.findIndex((s) => s.user_id === sId || (rs.phone && s.phone === rs.phone));
+          const normalized: SellerProfile = {
+            user_id: sId,
+            business_name: rs.business_name,
+            seller_type: rs.seller_type,
+            description: rs.description || '',
+            phone: rs.phone,
+            email: rs.email || '',
+            district: rs.district,
+            taluk: rs.taluk,
+            town: rs.town || '',
+            locality: rs.locality,
+            address: rs.address,
+            location_id: rs.location_id || undefined,
+            latitude: rs.latitude || undefined,
+            longitude: rs.longitude || undefined,
+            business_image: rs.business_image || undefined,
+            gst_number: rs.gst_number || undefined,
+            pan_number: rs.pan_number || undefined,
+            website: rs.website || undefined,
+            instagram: rs.instagram || undefined,
+            facebook: rs.facebook || undefined,
+            whatsapp: rs.whatsapp || undefined,
+            years_of_experience: rs.years_of_experience || 0,
+            delivery_radius: rs.delivery_radius || 15,
+            pickup_available: rs.pickup_available ?? true,
+            delivery_available: rs.delivery_available ?? true,
+            service_radius: rs.service_radius || 15,
+            status: rs.status || 'PENDING',
+            verification_notes: rs.verification_notes || undefined,
+            reviewed_by: rs.reviewed_by || undefined,
+            reviewed_at: rs.reviewed_at || undefined,
+            rejection_reason: rs.rejection_reason || undefined,
+            suspension_reason: rs.suspension_reason || undefined,
+            suspension_type: rs.suspension_type || undefined,
+            suspension_start: rs.suspension_start || undefined,
+            suspension_end: rs.suspension_end || undefined,
+            info_request_note: rs.info_request_note || undefined,
+            is_deleted: rs.is_deleted ?? false,
+            created_at: rs.created_at,
+            updated_at: rs.updated_at,
+          };
+          (normalized as any).rating_avg = rs.rating_avg || 5.0;
+          (normalized as any).review_count = rs.review_count || 0;
+          if (idx >= 0) {
+            mergedSellers[idx] = { ...mergedSellers[idx], ...normalized };
+          } else {
+            mergedSellers.unshift(normalized);
+          }
+        });
+        setItem(STORAGE_KEYS.SELLERS, mergedSellers);
+      }
+
+      // 7. Sync buyer profiles
+      const { data: remoteBuyers, error: buyerErr } = await supabase.from('buyer_profiles').select('*');
+      if (buyerErr) syncErrors.push(`buyer_profiles: ${buyerErr.message}`);
+      else if (remoteBuyers && remoteBuyers.length > 0) {
+        const localBuyers = this.getBuyers();
+        const mergedBuyers = [...localBuyers];
+        remoteBuyers.forEach((rb: any) => {
+          const idx = mergedBuyers.findIndex((b) => b.user_id === rb.user_id);
+          const normalized: BuyerProfile = {
+            user_id: rb.user_id,
+            location_id: rb.location_id || undefined,
+            district: rb.district || undefined,
+            taluk: rb.taluk || undefined,
+            locality: rb.locality || undefined,
+            pincode: rb.pincode || undefined,
+            latitude: rb.latitude || undefined,
+            longitude: rb.longitude || undefined,
+            created_at: rb.created_at,
+            updated_at: rb.updated_at,
+          };
+          if (idx >= 0) {
+            mergedBuyers[idx] = { ...mergedBuyers[idx], ...normalized };
+          } else {
+            mergedBuyers.push(normalized);
+          }
+        });
+        setItem(STORAGE_KEYS.BUYERS, mergedBuyers);
+      }
+
+      // 8. Sync listings (fetch all including is_deleted so deletions propagate across devices)
+      const { data: remoteListings, error: listErr } = await supabase
+        .from('listings')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (listErr) syncErrors.push(`listings: ${listErr.message}`);
+      else if (remoteListings && remoteListings.length > 0) {
+        const localListings = this.getAllListingsRaw();
         const mergedListings = [...localListings];
         remoteListings.forEach((rl: any) => {
-          const idx = mergedListings.findIndex((l) => l.id === rl.id || (rl.legacy_id && l.id === rl.legacy_id));
+          const lId = rl.legacy_id || rl.id;
+          const idx = mergedListings.findIndex(
+            (l) => l.id === lId || l.id === rl.id || (rl.legacy_id && l.id === rl.legacy_id)
+          );
+          const normalized: Listing = {
+            ...(idx >= 0 ? mergedListings[idx] : {}),
+            ...rl,
+            id: lId,
+            seller_id: rl.seller_id,
+            category_id: rl.category_id || 'cat_fish',
+            selling_price: Number(rl.selling_price ?? 0),
+            original_price: rl.original_price != null ? Number(rl.original_price) : undefined,
+            stock_quantity: Number(rl.stock_quantity ?? 0),
+            images: this.normalizeImages(rl.images),
+            location_id: rl.location_id || 'loc_dk_01',
+            pickup_available: rl.pickup_available ?? true,
+            delivery_available: rl.delivery_available ?? true,
+            is_deleted: rl.is_deleted ?? false,
+            moderation_history: Array.isArray(rl.moderation_history) ? rl.moderation_history : [],
+            supporting_documents: Array.isArray(rl.supporting_documents) ? rl.supporting_documents : undefined,
+            created_at: rl.created_at || new Date().toISOString(),
+            updated_at: rl.updated_at || new Date().toISOString(),
+          };
           if (idx >= 0) {
-            mergedListings[idx] = { ...mergedListings[idx], ...rl };
+            mergedListings[idx] = normalized;
           } else {
-            mergedListings.push(rl);
+            mergedListings.unshift(normalized);
           }
         });
         setItem(STORAGE_KEYS.LISTINGS, mergedListings);
       }
 
+      // 9. Sync purchase requests
+      const { data: remoteRequests, error: prErr } = await supabase
+        .from('purchase_requests')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (prErr) syncErrors.push(`purchase_requests: ${prErr.message}`);
+      else if (remoteRequests && remoteRequests.length > 0) {
+        const localReqs = this.getPurchaseRequests();
+        const mergedReqs = [...localReqs];
+        remoteRequests.forEach((rr: any) => {
+          const rId = rr.legacy_id || rr.id;
+          const idx = mergedReqs.findIndex((r) => r.id === rId || r.id === rr.id);
+          const normalized = { ...rr, id: rId, timeline: Array.isArray(rr.timeline) ? rr.timeline : [] };
+          if (idx >= 0) {
+            mergedReqs[idx] = { ...mergedReqs[idx], ...normalized };
+          } else {
+            mergedReqs.unshift(normalized);
+          }
+        });
+        setItem(STORAGE_KEYS.PURCHASE_REQUESTS, mergedReqs);
+      }
+
+      // 10. Sync notifications
+      const { data: remoteNotifs, error: notifErr } = await supabase
+        .from('notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (notifErr) syncErrors.push(`notifications: ${notifErr.message}`);
+      else if (remoteNotifs && remoteNotifs.length > 0) {
+        const localNotifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+        const mergedNotifs = [...localNotifs];
+        remoteNotifs.forEach((rn: any) => {
+          const normalized: NotificationItem = {
+            id: rn.id,
+            recipient_user_id: rn.recipient_user_id || rn.user_id || 'ADMIN',
+            type: rn.type || 'SYSTEM_ALERT',
+            title: rn.title || 'Notification',
+            message: rn.message || '',
+            related_entity_type: rn.related_entity_type || undefined,
+            related_entity_id: rn.related_entity_id || undefined,
+            read: rn.read ?? false,
+            action_url: rn.action_url || rn.link || undefined,
+            created_at: rn.created_at || new Date().toISOString(),
+          };
+          const idx = mergedNotifs.findIndex((n) => n.id === normalized.id);
+          if (idx >= 0) {
+            mergedNotifs[idx] = { ...mergedNotifs[idx], ...normalized };
+          } else {
+            mergedNotifs.unshift(normalized);
+          }
+        });
+        mergedNotifs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        setItem(STORAGE_KEYS.NOTIFICATIONS, mergedNotifs.slice(0, 500));
+      }
+
+      // 11. Sync reports
+      const { data: remoteReports } = await (supabase.from('reports').select('*').order('created_at', { ascending: false }) as any);
+      if (remoteReports && remoteReports.length > 0) {
+        const localReports = this.getReports();
+        const mergedReports = [...localReports];
+        remoteReports.forEach((rr: any) => {
+          const normalized: Report = {
+            id: rr.id,
+            target_type: rr.target_type || 'LISTING',
+            target_id: rr.target_id || '',
+            target_name: rr.target_name || rr.target_title || 'Marketplace Item',
+            seller_id: rr.seller_id || undefined,
+            seller_name: rr.seller_name || undefined,
+            reporter_id: rr.reporter_id || undefined,
+            reporter_name: rr.reporter_name || undefined,
+            reporter_contact: rr.reporter_contact || rr.reporter_phone || undefined,
+            reason: rr.reason || 'OTHER',
+            description: rr.description || rr.details || '',
+            evidence_images: Array.isArray(rr.evidence_images) ? rr.evidence_images : [],
+            status: rr.status === 'PENDING' ? 'OPEN' : rr.status || 'OPEN',
+            priority: rr.priority || 'LOW',
+            action_taken: rr.action_taken || undefined,
+            admin_internal_notes: rr.admin_internal_notes || rr.admin_notes || undefined,
+            seller_facing_message: rr.seller_facing_message || undefined,
+            resolved_by: rr.resolved_by || undefined,
+            resolved_at: rr.resolved_at || undefined,
+            created_at: rr.created_at || new Date().toISOString(),
+            updated_at: rr.updated_at || rr.created_at || new Date().toISOString(),
+          };
+          const idx = mergedReports.findIndex((r) => r.id === normalized.id);
+          if (idx >= 0) mergedReports[idx] = { ...mergedReports[idx], ...normalized };
+          else mergedReports.unshift(normalized);
+        });
+        setItem(STORAGE_KEYS.REPORTS, mergedReports);
+      }
+
+      // 12. Sync demand requests
+      const { data: remoteDemands } = await (supabase.from('demand_requests').select('*').order('created_at', { ascending: false }) as any);
+      if (remoteDemands && remoteDemands.length > 0) {
+        const localDemands = getItem<DemandRequest[]>(STORAGE_KEYS.DEMAND_REQUESTS, []);
+        const mergedDemands = [...localDemands];
+        remoteDemands.forEach((rd: any) => {
+          const dId = rd.legacy_id || rd.id;
+          const idx = mergedDemands.findIndex((d) => d.id === dId || d.id === rd.id);
+          const normalized = { ...rd, id: dId };
+          if (idx >= 0) mergedDemands[idx] = { ...mergedDemands[idx], ...normalized };
+          else mergedDemands.unshift(normalized);
+        });
+        setItem(STORAGE_KEYS.DEMAND_REQUESTS, mergedDemands);
+      }
+
+      // 13. Sync availability requests
+      const { data: remoteAvail } = await (supabase.from('availability_requests').select('*').order('created_at', { ascending: false }) as any);
+      if (remoteAvail && remoteAvail.length > 0) {
+        const localAvail = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
+        const mergedAvail = [...localAvail];
+        remoteAvail.forEach((ra: any) => {
+          const aId = ra.legacy_id || ra.id;
+          const idx = mergedAvail.findIndex((a) => a.id === aId || a.id === ra.id);
+          const normalized = { ...ra, id: aId };
+          if (idx >= 0) mergedAvail[idx] = { ...mergedAvail[idx], ...normalized };
+          else mergedAvail.unshift(normalized);
+        });
+        setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, mergedAvail);
+      }
+
+      // 14. Sync audit logs
+      const { data: remoteAudits } = await (supabase.from('audit_logs').select('*').order('timestamp', { ascending: false }).limit(200) as any);
+      if (remoteAudits && remoteAudits.length > 0) {
+        const localAudits = this.getAuditLogs();
+        const mergedAudits = [...localAudits];
+        remoteAudits.forEach((ra: any) => {
+          const normalized: AuditLog = {
+            id: ra.id,
+            admin_id: ra.admin_id || ra.actor_id || 'usr_admin_001',
+            admin_name: ra.admin_name || ra.actor_name || 'Admin',
+            action: ra.action,
+            target_type: ra.target_type,
+            target_id: ra.target_id,
+            target_name: ra.target_name || undefined,
+            old_status: ra.old_status || undefined,
+            new_status: ra.new_status || undefined,
+            reason: ra.reason || undefined,
+            timestamp: ra.timestamp || ra.created_at || new Date().toISOString(),
+            created_at: ra.created_at || ra.timestamp || new Date().toISOString(),
+          };
+          const idx = mergedAudits.findIndex((a) => a.id === normalized.id);
+          if (idx >= 0) mergedAudits[idx] = { ...mergedAudits[idx], ...normalized };
+          else mergedAudits.unshift(normalized);
+        });
+        setItem(STORAGE_KEYS.AUDIT_LOGS, mergedAudits.slice(0, 500));
+      }
+
+      this.lastSyncedAt = new Date().toISOString();
+      this.lastSyncError = syncErrors.length > 0 ? syncErrors.join('; ') : null;
+      this.emitChange();
+
+      if (syncErrors.length > 0) {
+        console.warn('Supabase partial sync warnings:', this.lastSyncError);
+        return { success: false, error: this.lastSyncError || undefined };
+      }
       return { success: true };
     } catch (err: any) {
       console.warn('Supabase sync error:', err);
-      return { success: false, error: err?.message || 'Sync failed' };
+      this.lastSyncError = err?.message || 'Sync failed';
+      return { success: false, error: this.lastSyncError || 'Sync failed' };
     }
   }
 
@@ -623,6 +999,24 @@ class DatabaseService {
     return this.getUsers().find((u) => u.email?.toLowerCase() === email.toLowerCase());
   }
 
+  private buildUserCloudPayload(user: User) {
+    return {
+      id: user.id,
+      legacy_id: user.id,
+      role: user.role,
+      name: user.name,
+      phone: user.phone,
+      phone_verified: user.phone_verified ?? false,
+      email: user.email || null,
+      email_verified: user.email_verified ?? false,
+      password: user.password || null,
+      status: user.status || 'ACTIVE',
+      last_login_at: user.last_login_at || null,
+      created_at: user.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
   public saveUser(user: User): void {
     const users = this.getUsers();
     const index = users.findIndex((u) => u.id === user.id);
@@ -632,27 +1026,46 @@ class DatabaseService {
       users.push(user);
     }
     setItem(STORAGE_KEYS.USERS, users);
+    this.emitChange();
 
     // Persist to Supabase if active
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        supabase.from('users').upsert({
-          legacy_id: user.id,
-          role: user.role,
-          name: user.name,
-          phone: user.phone,
-          phone_verified: user.phone_verified ?? false,
-          email: user.email || null,
-          email_verified: user.email_verified ?? false,
-          status: user.status || 'ACTIVE',
-          last_login_at: user.last_login_at || null,
-          updated_at: new Date().toISOString(),
-        } as any).then(({ error }) => {
-          if (error) console.warn('Supabase user upsert error:', error);
-        });
+        supabase
+          .from('users')
+          .upsert(this.buildUserCloudPayload(user) as any)
+          .then(({ error }) => {
+            if (error) console.error('Supabase user upsert error:', error);
+          });
       }
     }
+  }
+
+  public async saveUserAsync(user: User): Promise<{ success: boolean; error?: string }> {
+    const updatedUser: User = { ...user, updated_at: new Date().toISOString() };
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (!supabase) return { success: false, error: 'Supabase client unavailable' };
+
+      const { error } = await supabase.from('users').upsert(this.buildUserCloudPayload(updatedUser) as any);
+      if (error) {
+        console.error('Supabase user upsert error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    const users = this.getUsers();
+    const index = users.findIndex((u) => u.id === updatedUser.id);
+    if (index >= 0) {
+      users[index] = updatedUser;
+    } else {
+      users.push(updatedUser);
+    }
+    setItem(STORAGE_KEYS.USERS, users);
+    this.emitChange();
+    return { success: true };
   }
 
   public suspendUser(userId: string, adminId: string, adminName: string, reason: string): boolean {
@@ -663,7 +1076,7 @@ class DatabaseService {
     const oldStatus = user.status;
     user.status = 'SUSPENDED';
     user.updated_at = new Date().toISOString();
-    setItem(STORAGE_KEYS.USERS, users);
+    this.saveUser(user);
 
     // If user is a seller, also suspend seller profile and listings
     if (user.role === 'SELLER') {
@@ -695,7 +1108,7 @@ class DatabaseService {
     const oldStatus = user.status;
     user.status = 'ACTIVE';
     user.updated_at = new Date().toISOString();
-    setItem(STORAGE_KEYS.USERS, users);
+    this.saveUser(user);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -720,7 +1133,7 @@ class DatabaseService {
 
     user.status = 'BANNED';
     user.updated_at = new Date().toISOString();
-    setItem(STORAGE_KEYS.USERS, users);
+    this.saveUser(user);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -747,6 +1160,21 @@ class DatabaseService {
     return this.getBuyers().find((b) => b.user_id === userId);
   }
 
+  private buildBuyerCloudPayload(buyer: BuyerProfile) {
+    return {
+      user_id: buyer.user_id,
+      location_id: buyer.location_id || null,
+      district: buyer.district || null,
+      taluk: buyer.taluk || null,
+      locality: buyer.locality || null,
+      pincode: buyer.pincode || null,
+      latitude: buyer.latitude || null,
+      longitude: buyer.longitude || null,
+      created_at: buyer.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
   public saveBuyer(buyer: BuyerProfile): void {
     const buyers = this.getBuyers();
     const index = buyers.findIndex((b) => b.user_id === buyer.user_id);
@@ -756,24 +1184,45 @@ class DatabaseService {
       buyers.push(buyer);
     }
     setItem(STORAGE_KEYS.BUYERS, buyers);
+    this.emitChange();
 
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        supabase.from('buyer_profiles').upsert({
-          user_id: buyer.user_id,
-          district: buyer.district || null,
-          taluk: buyer.taluk || null,
-          locality: buyer.locality || null,
-          pincode: buyer.pincode || null,
-          latitude: buyer.latitude || null,
-          longitude: buyer.longitude || null,
-          updated_at: new Date().toISOString(),
-        } as any).then(({ error }) => {
-          if (error) console.warn('Supabase buyer profile upsert error:', error);
-        });
+        supabase
+          .from('buyer_profiles')
+          .upsert(this.buildBuyerCloudPayload(buyer) as any)
+          .then(({ error }) => {
+            if (error) console.error('Supabase buyer profile upsert error:', error);
+          });
       }
     }
+  }
+
+  public async saveBuyerAsync(buyer: BuyerProfile): Promise<{ success: boolean; error?: string }> {
+    const updatedBuyer: BuyerProfile = { ...buyer, updated_at: new Date().toISOString() };
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (!supabase) return { success: false, error: 'Supabase client unavailable' };
+
+      const { error } = await supabase.from('buyer_profiles').upsert(this.buildBuyerCloudPayload(updatedBuyer) as any);
+      if (error) {
+        console.error('Supabase buyer profile upsert error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    const buyers = this.getBuyers();
+    const index = buyers.findIndex((b) => b.user_id === updatedBuyer.user_id);
+    if (index >= 0) {
+      buyers[index] = updatedBuyer;
+    } else {
+      buyers.push(updatedBuyer);
+    }
+    setItem(STORAGE_KEYS.BUYERS, buyers);
+    this.emitChange();
+    return { success: true };
   }
 
   // ================= SELLERS =================
@@ -789,61 +1238,104 @@ class DatabaseService {
     return this.getSellers().find((s) => s.user_id === userId);
   }
 
+  private buildSellerCloudPayload(seller: SellerProfile) {
+    return {
+      id: seller.user_id,
+      legacy_id: seller.user_id,
+      user_id: seller.user_id,
+      business_name: seller.business_name,
+      seller_type: seller.seller_type,
+      description: seller.description || '',
+      phone: seller.phone,
+      email: seller.email || '',
+      district: seller.district,
+      taluk: seller.taluk,
+      town: seller.town || '',
+      locality: seller.locality,
+      address: seller.address,
+      location_id: seller.location_id || null,
+      latitude: seller.latitude || null,
+      longitude: seller.longitude || null,
+      business_image: seller.business_image || null,
+      gst_number: seller.gst_number || null,
+      pan_number: seller.pan_number || null,
+      website: seller.website || null,
+      instagram: seller.instagram || null,
+      facebook: seller.facebook || null,
+      whatsapp: seller.whatsapp || null,
+      years_of_experience: seller.years_of_experience || 0,
+      delivery_radius: seller.delivery_radius || 15,
+      pickup_available: seller.pickup_available ?? true,
+      delivery_available: seller.delivery_available ?? true,
+      service_radius: seller.service_radius || 15,
+      status: seller.status || 'PENDING',
+      verification_notes: seller.verification_notes || null,
+      reviewed_by: seller.reviewed_by || null,
+      reviewed_at: seller.reviewed_at || null,
+      rejection_reason: seller.rejection_reason || null,
+      suspension_reason: seller.suspension_reason || null,
+      suspension_type: seller.suspension_type || null,
+      suspension_start: seller.suspension_start || null,
+      suspension_end: seller.suspension_end || null,
+      info_request_note: seller.info_request_note || null,
+      is_deleted: seller.is_deleted ?? false,
+      rating_avg: (seller as any).rating_avg || 5.0,
+      review_count: (seller as any).review_count || 0,
+      created_at: seller.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
   public saveSeller(seller: SellerProfile): void {
     const sellers = this.getSellers();
     const index = sellers.findIndex((s) => s.user_id === seller.user_id);
     if (index >= 0) {
       sellers[index] = { ...seller, updated_at: new Date().toISOString() };
     } else {
-      sellers.push(seller);
+      sellers.unshift(seller);
     }
     setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.emitChange();
 
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        supabase.from('seller_profiles').upsert({
-          legacy_id: seller.user_id,
-          user_id: seller.user_id,
-          business_name: seller.business_name,
-          seller_type: seller.seller_type,
-          description: seller.description || '',
-          phone: seller.phone,
-          email: seller.email || '',
-          district: seller.district,
-          taluk: seller.taluk,
-          town: seller.town || '',
-          locality: seller.locality,
-          address: seller.address,
-          location_id: seller.location_id || null,
-          latitude: seller.latitude || null,
-          longitude: seller.longitude || null,
-          business_image: seller.business_image || null,
-          gst_number: seller.gst_number || null,
-          pan_number: seller.pan_number || null,
-          website: seller.website || null,
-          instagram: seller.instagram || null,
-          facebook: seller.facebook || null,
-          whatsapp: seller.whatsapp || null,
-          years_of_experience: seller.years_of_experience || 0,
-          delivery_radius: seller.delivery_radius || 15,
-          pickup_available: seller.pickup_available ?? true,
-          delivery_available: seller.delivery_available ?? true,
-          service_radius: seller.service_radius || 15,
-          status: seller.status || 'PENDING',
-          verification_notes: seller.verification_notes || null,
-          rejection_reason: seller.rejection_reason || null,
-          suspension_reason: seller.suspension_reason || null,
-          suspension_type: seller.suspension_type || null,
-          is_deleted: seller.is_deleted ?? false,
-          rating_avg: (seller as any).rating_avg || 5.0,
-          review_count: (seller as any).review_count || 0,
-          updated_at: new Date().toISOString(),
-        } as any).then(({ error }) => {
-          if (error) console.warn('Supabase seller profile upsert error:', error);
-        });
+        supabase
+          .from('seller_profiles')
+          .upsert(this.buildSellerCloudPayload(seller) as any)
+          .then(({ error }) => {
+            if (error) console.error('Supabase seller profile upsert error:', error);
+          });
       }
     }
+  }
+
+  public async saveSellerAsync(seller: SellerProfile): Promise<{ success: boolean; error?: string }> {
+    const updatedSeller: SellerProfile = { ...seller, updated_at: new Date().toISOString() };
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (!supabase) return { success: false, error: 'Supabase client unavailable' };
+
+      const { error } = await supabase
+        .from('seller_profiles')
+        .upsert(this.buildSellerCloudPayload(updatedSeller) as any);
+      if (error) {
+        console.error('Supabase seller profile upsert error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    const sellers = this.getSellers();
+    const index = sellers.findIndex((s) => s.user_id === updatedSeller.user_id);
+    if (index >= 0) {
+      sellers[index] = updatedSeller;
+    } else {
+      sellers.unshift(updatedSeller);
+    }
+    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.emitChange();
+    return { success: true };
   }
 
   public findPotentialDuplicateSellers(seller: Partial<SellerProfile>): SellerProfile[] {
@@ -883,7 +1375,7 @@ class DatabaseService {
     seller.suspension_reason = undefined;
     seller.updated_at = now;
 
-    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.saveSeller(seller);
 
     // Update user status
     const user = this.getUserById(userId);
@@ -940,7 +1432,7 @@ class DatabaseService {
     seller.reviewed_at = now;
     seller.updated_at = now;
 
-    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.saveSeller(seller);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -988,7 +1480,7 @@ class DatabaseService {
     seller.reviewed_at = now;
     seller.updated_at = now;
 
-    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.saveSeller(seller);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1041,7 +1533,7 @@ class DatabaseService {
     seller.reviewed_at = now;
     seller.updated_at = now;
 
-    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.saveSeller(seller);
 
     // Hide all active listings from public marketplace
     const listings = this.getListings();
@@ -1051,9 +1543,9 @@ class DatabaseService {
         l.status = 'SUSPENDED';
         l.suspension_reason = `Seller suspended: ${reason}`;
         l.updated_at = now;
+        this.saveListing(l);
       }
     });
-    setItem(STORAGE_KEYS.LISTINGS, listings);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1102,7 +1594,7 @@ class DatabaseService {
     seller.suspension_end = undefined;
     seller.updated_at = now;
 
-    setItem(STORAGE_KEYS.SELLERS, sellers);
+    this.saveSeller(seller);
 
     // Restore previously approved listings
     const listings = this.getListings();
@@ -1111,9 +1603,9 @@ class DatabaseService {
         l.status = 'APPROVED';
         l.suspension_reason = undefined;
         l.updated_at = now;
+        this.saveListing(l);
       }
     });
-    setItem(STORAGE_KEYS.LISTINGS, listings);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1300,12 +1792,16 @@ class DatabaseService {
   }
 
   // ================= LISTINGS =================
-  public getListings(): Listing[] {
+  private getAllListingsRaw(): Listing[] {
     return getItem<Listing[]>(STORAGE_KEYS.LISTINGS, []);
   }
 
+  public getListings(): Listing[] {
+    return this.getAllListingsRaw().filter((l) => !l.is_deleted);
+  }
+
   public getListingById(id: string): Listing | undefined {
-    return this.getListings().find((l) => l.id === id);
+    return this.getAllListingsRaw().find((l) => l.id === id && !l.is_deleted);
   }
 
   // Public Marketplace Visibility Rule:
@@ -1325,8 +1821,79 @@ class DatabaseService {
     return this.getListings().filter((l) => l.seller_id === sellerId && !l.is_deleted);
   }
 
+  private buildListingCloudPayload(listing: Listing) {
+    return {
+      id: listing.id,
+      legacy_id: listing.id,
+      seller_id: listing.seller_id,
+      category_id: listing.category_id,
+      species_id: listing.species_id || null,
+      variety_id: listing.variety_id || null,
+      title: listing.title,
+      description: listing.description,
+      original_price: listing.original_price ?? null,
+      selling_price: listing.selling_price,
+      stock_quantity: listing.stock_quantity ?? 1,
+      unit_type: listing.unit_type || 'PAIR',
+      images: listing.images || [],
+      video_url: listing.video_url || null,
+      is_boosted: listing.is_boosted ?? false,
+      boost_start: listing.boost_start || null,
+      boost_end: listing.boost_end || null,
+      status: listing.status || 'PENDING_REVIEW',
+      location_id: listing.location_id || null,
+      district: listing.district || null,
+      taluk: listing.taluk || null,
+      town: listing.town || null,
+      locality: listing.locality || null,
+      latitude: listing.latitude ?? null,
+      longitude: listing.longitude ?? null,
+      pickup_available: listing.pickup_available ?? true,
+      delivery_available: listing.delivery_available ?? true,
+      strain: listing.strain || null,
+      gender: listing.gender || null,
+      age: listing.age || null,
+      size: listing.size || null,
+      grade: listing.grade || null,
+      water_type: listing.water_type || null,
+      temperature: listing.temperature || null,
+      ph: listing.ph || null,
+      hardness: listing.hardness || null,
+      diet: listing.diet || null,
+      brand: listing.brand || null,
+      food_type: listing.food_type || null,
+      weight: listing.weight || null,
+      protein_pct: listing.protein_pct || null,
+      ingredients: listing.ingredients || null,
+      model: listing.model || null,
+      condition: listing.condition || null,
+      warranty: listing.warranty || null,
+      difficulty: listing.difficulty || null,
+      service_type: listing.service_type || null,
+      service_radius: listing.service_radius ?? null,
+      requires_documentation: listing.requires_documentation ?? false,
+      supporting_documents: listing.supporting_documents || [],
+      is_deleted: listing.is_deleted ?? false,
+      deleted_at: listing.deleted_at || null,
+      deleted_by: listing.deleted_by || null,
+      views_count: listing.views_count || 0,
+      inquiry_count: (listing as any).inquiry_count || 0,
+      rejection_reason: listing.rejection_reason || null,
+      admin_notes: listing.admin_notes || null,
+      change_request_notes: listing.change_request_notes || null,
+      reviewed_by: listing.reviewed_by || null,
+      reviewed_at: listing.reviewed_at || null,
+      suspension_reason: listing.suspension_reason || null,
+      previous_status: listing.previous_status || null,
+      moderation_history: listing.moderation_history || [],
+      last_edited_at: listing.last_edited_at || null,
+      created_at: listing.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
   public saveListing(listing: Listing): void {
-    const listings = this.getListings();
+    const listings = this.getAllListingsRaw();
     const index = listings.findIndex((l) => l.id === listing.id);
     if (index >= 0) {
       listings[index] = { ...listing, updated_at: new Date().toISOString() };
@@ -1334,43 +1901,118 @@ class DatabaseService {
       listings.unshift(listing);
     }
     setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.emitChange();
 
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        supabase.from('listings').upsert({
-          legacy_id: listing.id,
-          seller_id: listing.seller_id,
-          category_id: listing.category_id,
-          species_id: listing.species_id || null,
-          variety_id: listing.variety_id || null,
-          title: listing.title,
-          description: listing.description,
-          original_price: listing.original_price || null,
-          selling_price: listing.selling_price,
-          stock_quantity: listing.stock_quantity ?? 1,
-          unit_type: listing.unit_type || 'PAIR',
-          images: listing.images || [],
-          video_url: listing.video_url || null,
-          is_boosted: listing.is_boosted ?? false,
-          status: listing.status || 'PENDING_REVIEW',
-          location_id: listing.location_id,
-          district: listing.district || null,
-          taluk: listing.taluk || null,
-          town: listing.town || null,
-          locality: listing.locality || null,
-          latitude: listing.latitude || null,
-          longitude: listing.longitude || null,
-          is_deleted: listing.is_deleted ?? false,
-          deleted_at: listing.deleted_at || null,
-          deleted_by: listing.deleted_by || null,
-          views_count: listing.views_count || 0,
-          updated_at: new Date().toISOString(),
-        } as any).then(({ error }) => {
-          if (error) console.warn('Supabase listing upsert error:', error);
-        });
+        supabase
+          .from('listings')
+          .upsert(this.buildListingCloudPayload(listing) as any)
+          .then(({ error }) => {
+            if (error) console.error('Supabase listing upsert error:', error);
+          });
       }
     }
+  }
+
+  public async saveListingAsync(listing: Listing): Promise<{ success: boolean; error?: string }> {
+    const updatedListing: Listing = { ...listing, updated_at: new Date().toISOString() };
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (!supabase) return { success: false, error: 'Supabase client unavailable' };
+
+      const { error } = await supabase
+        .from('listings')
+        .upsert(this.buildListingCloudPayload(updatedListing) as any);
+      if (error) {
+        console.error('Supabase listing upsert error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    const listings = this.getAllListingsRaw();
+    const index = listings.findIndex((l) => l.id === updatedListing.id);
+    if (index >= 0) {
+      listings[index] = updatedListing;
+    } else {
+      listings.unshift(updatedListing);
+    }
+    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.emitChange();
+    return { success: true };
+  }
+
+  public async saveListingWithChangeCheckAsync(
+    listingId: string,
+    updates: Partial<Listing>
+  ): Promise<{ success: boolean; listing?: Listing; statusChanged?: boolean; message: string; error?: string }> {
+    const listings = this.getAllListingsRaw();
+    const index = listings.findIndex((l) => l.id === listingId);
+    if (index === -1) {
+      return { success: false, message: 'Listing not found', error: 'Listing not found' };
+    }
+
+    const current = listings[index];
+    const now = new Date().toISOString();
+
+    const majorFieldsChanged =
+      (updates.title && updates.title !== current.title) ||
+      (updates.selling_price !== undefined && updates.selling_price !== current.selling_price) ||
+      (updates.species_id && updates.species_id !== current.species_id) ||
+      (updates.category_id && updates.category_id !== current.category_id) ||
+      (updates.description && updates.description !== current.description) ||
+      (updates.images && JSON.stringify(updates.images) !== JSON.stringify(current.images));
+
+    let statusChanged = false;
+    let message = 'Listing updated successfully.';
+
+    const updatedListing: Listing = {
+      ...current,
+      ...updates,
+      updated_at: now,
+      last_edited_at: now,
+    };
+
+    if (current.status === 'APPROVED' && majorFieldsChanged) {
+      updatedListing.previous_status = 'APPROVED';
+      updatedListing.status = 'PENDING_REVIEW';
+      statusChanged = true;
+      message =
+        'Major details were modified. The listing has been submitted for quick admin moderation review.';
+
+      const history = updatedListing.moderation_history || [];
+      history.unshift({
+        date: now,
+        action: 'EDITED_FOR_REVIEW',
+        note: 'Major listing attributes edited by seller. Awaiting moderation.',
+      });
+      updatedListing.moderation_history = history;
+    }
+
+    const cloudRes = await this.saveListingAsync(updatedListing);
+    if (!cloudRes.success) {
+      return {
+        success: false,
+        message: 'Failed to sync listing update to cloud database.',
+        error: cloudRes.error,
+      };
+    }
+
+    if (statusChanged || updatedListing.status === 'PENDING_REVIEW') {
+      this.createNotification({
+        recipient_user_id: 'ADMIN',
+        type: 'SYSTEM_ALERT',
+        title: 'Listing Submitted for Review',
+        message: `Seller updated listing "${updatedListing.title}". Admin review required.`,
+        related_entity_type: 'LISTING',
+        related_entity_id: listingId,
+        action_url: `/admin/listings/review/${listingId}`,
+      });
+    }
+
+    return { success: true, listing: updatedListing, statusChanged, message };
   }
 
   // Major vs Minor Edit Protection
@@ -1434,8 +2076,7 @@ class DatabaseService {
       });
     }
 
-    listings[index] = updatedListing;
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(updatedListing);
 
     return { listing: updatedListing, statusChanged, message };
   }
@@ -1447,7 +2088,7 @@ class DatabaseService {
 
     item.is_deleted = true;
     item.deleted_at = new Date().toISOString();
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(item);
     return true;
   }
 
@@ -1482,7 +2123,7 @@ class DatabaseService {
     });
     current.moderation_history = history;
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1541,7 +2182,7 @@ class DatabaseService {
     });
     current.moderation_history = history;
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1600,7 +2241,7 @@ class DatabaseService {
     });
     current.moderation_history = history;
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1660,7 +2301,7 @@ class DatabaseService {
     });
     current.moderation_history = history;
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1710,7 +2351,7 @@ class DatabaseService {
     });
     current.moderation_history = history;
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
 
     this.createNotification({
       recipient_user_id: 'ADMIN',
@@ -1726,7 +2367,7 @@ class DatabaseService {
   }
 
   public updateListingStock(id: string, stock: number): Listing | null {
-    const listings = this.getListings();
+    const listings = this.getAllListingsRaw();
     const index = listings.findIndex((l) => l.id === id);
     if (index === -1) return null;
 
@@ -1739,13 +2380,12 @@ class DatabaseService {
     }
     current.updated_at = new Date().toISOString();
 
-    listings[index] = current;
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(current);
     return current;
   }
 
   public toggleListingBoost(id: string): boolean {
-    const listings = this.getListings();
+    const listings = this.getAllListingsRaw();
     const item = listings.find((l) => l.id === id);
     if (!item) return false;
 
@@ -1761,7 +2401,7 @@ class DatabaseService {
     }
     item.updated_at = new Date().toISOString();
 
-    setItem(STORAGE_KEYS.LISTINGS, listings);
+    this.saveListing(item);
     return true;
   }
 
@@ -1786,6 +2426,43 @@ class DatabaseService {
 
   public getReportsByTargetId(targetId: string): Report[] {
     return this.getReports().filter((r) => r.target_id === targetId);
+  }
+
+  private upsertReportCloud(report: Report): void {
+    if (!isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    (supabase.from('reports') as any)
+      .upsert({
+        id: report.id,
+        target_type: report.target_type,
+        target_id: report.target_id,
+        target_name: report.target_name,
+        target_title: report.target_name,
+        seller_id: report.seller_id || null,
+        seller_name: report.seller_name || null,
+        reporter_id: report.reporter_id || null,
+        reporter_name: report.reporter_name || null,
+        reporter_contact: report.reporter_contact || null,
+        reporter_phone: report.reporter_contact || null,
+        reason: report.reason,
+        description: report.description || '',
+        details: report.description || '',
+        evidence_images: report.evidence_images || [],
+        status: report.status,
+        priority: report.priority,
+        action_taken: report.action_taken || null,
+        admin_internal_notes: report.admin_internal_notes || null,
+        admin_notes: report.admin_internal_notes || null,
+        seller_facing_message: report.seller_facing_message || null,
+        resolved_by: report.resolved_by || null,
+        resolved_at: report.resolved_at || null,
+        created_at: report.created_at,
+        updated_at: report.updated_at,
+      })
+      .then(({ error }: any) => {
+        if (error) console.warn('Supabase report upsert error:', error);
+      });
   }
 
   public createReport(reportData: Partial<Report>): Report {
@@ -1827,6 +2504,8 @@ class DatabaseService {
 
     reports.unshift(newReport);
     setItem(STORAGE_KEYS.REPORTS, reports);
+    this.upsertReportCloud(newReport);
+    this.emitChange();
 
     // Notify Admin
     this.createNotification({
@@ -1856,6 +2535,8 @@ class DatabaseService {
 
     reports[index] = updated;
     setItem(STORAGE_KEYS.REPORTS, reports);
+    this.upsertReportCloud(updated);
+    this.emitChange();
     return updated;
   }
 
@@ -1881,6 +2562,8 @@ class DatabaseService {
     report.updated_at = now;
 
     setItem(STORAGE_KEYS.REPORTS, reports);
+    this.upsertReportCloud(report);
+    this.emitChange();
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1926,6 +2609,8 @@ class DatabaseService {
     report.updated_at = now;
 
     setItem(STORAGE_KEYS.REPORTS, reports);
+    this.upsertReportCloud(report);
+    this.emitChange();
 
     this.addAuditLog({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1946,7 +2631,13 @@ class DatabaseService {
   public getNotifications(userId?: string): NotificationItem[] {
     const all = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
     if (!userId) return all;
-    return all.filter((n) => n.recipient_user_id === userId || n.recipient_user_id === 'ALL');
+    return all.filter(
+      (n) =>
+        n.recipient_user_id === userId ||
+        n.recipient_user_id === 'ALL' ||
+        (userId === 'ADMIN' && n.recipient_user_id === 'usr_admin_001') ||
+        (userId === 'usr_admin_001' && n.recipient_user_id === 'ADMIN')
+    );
   }
 
   public createNotification(notifData: Partial<NotificationItem>): NotificationItem {
@@ -1967,6 +2658,32 @@ class DatabaseService {
     notifs.unshift(newNotif);
     if (notifs.length > 500) notifs.splice(500);
     setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('notifications') as any)
+          .upsert({
+            id: newNotif.id,
+            recipient_user_id: newNotif.recipient_user_id,
+            user_id: newNotif.recipient_user_id,
+            type: newNotif.type,
+            title: newNotif.title,
+            message: newNotif.message,
+            action_url: newNotif.action_url || null,
+            link: newNotif.action_url || null,
+            read: false,
+            related_entity_type: newNotif.related_entity_type || null,
+            related_entity_id: newNotif.related_entity_id || null,
+            created_at: newNotif.created_at,
+          })
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase notification upsert error:', error);
+          });
+      }
+    }
+
     return newNotif;
   }
 
@@ -1976,17 +2693,50 @@ class DatabaseService {
     if (!item) return false;
     item.read = true;
     setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('notifications') as any)
+          .update({ read: true })
+          .eq('id', id)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase markNotificationAsRead error:', error);
+          });
+      }
+    }
+
     return true;
   }
 
   public markAllNotificationsAsRead(userId: string): void {
     const notifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    const idsToMark: string[] = [];
     notifs.forEach((n) => {
-      if (n.recipient_user_id === userId || (userId === 'usr_admin_001' && n.recipient_user_id === 'ADMIN')) {
+      if (
+        n.recipient_user_id === userId ||
+        ((userId === 'usr_admin_001' || userId === 'ADMIN') &&
+          (n.recipient_user_id === 'ADMIN' || n.recipient_user_id === 'usr_admin_001'))
+      ) {
+        if (!n.read) idsToMark.push(n.id);
         n.read = true;
       }
     });
     setItem(STORAGE_KEYS.NOTIFICATIONS, notifs);
+    this.emitChange();
+
+    if (isSupabaseConfigured() && idsToMark.length > 0) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('notifications') as any)
+          .update({ read: true })
+          .in('id', idsToMark)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase markAllNotificationsAsRead error:', error);
+          });
+      }
+    }
   }
 
   // ================= WISHLIST (AUTHORITATIVE SUPABASE PERSISTENCE) =================
@@ -2342,6 +3092,33 @@ class DatabaseService {
     const logs = this.getAuditLogs();
     logs.unshift(log);
     setItem(STORAGE_KEYS.AUDIT_LOGS, logs);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('audit_logs') as any)
+          .upsert({
+            id: log.id,
+            admin_id: log.admin_id,
+            admin_name: log.admin_name,
+            actor_id: log.admin_id,
+            actor_name: log.admin_name,
+            action: log.action,
+            target_type: log.target_type,
+            target_id: log.target_id,
+            target_name: log.target_name || null,
+            old_status: log.old_status || null,
+            new_status: log.new_status || null,
+            reason: log.reason || null,
+            timestamp: log.timestamp || log.created_at || new Date().toISOString(),
+            created_at: log.created_at || log.timestamp || new Date().toISOString(),
+          })
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase audit log upsert error:', error);
+          });
+      }
+    }
   }
 
   // ================= ANALYTICS EVENTS & DATA HEALTH =================
@@ -3174,6 +3951,7 @@ class DatabaseService {
       const supabase = getSupabaseClient();
       if (supabase) {
         supabase.from('purchase_requests').upsert({
+          id: newRequest.id,
           legacy_id: newRequest.id,
           public_request_id: newRequest.public_request_id,
           listing_id: newRequest.listing_id,
@@ -3371,7 +4149,7 @@ class DatabaseService {
     note?: string;
   }): AvailabilityRequest {
     const all = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
-    
+
     // Deduplication check: same buyer + same listing within 10 minutes
     const existing = all.find(
       (r) =>
@@ -3415,6 +4193,18 @@ class DatabaseService {
 
     all.unshift(newReq);
     setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, all);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('availability_requests') as any)
+          .upsert({ ...newReq, legacy_id: newReq.id })
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase availability request upsert error:', error);
+          });
+      }
+    }
     return newReq;
   }
 
@@ -3432,6 +4222,24 @@ class DatabaseService {
     if (status === 'FULFILLED') req.fulfilled_at = new Date().toISOString();
 
     setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, all);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('availability_requests') as any)
+          .update({
+            status: req.status,
+            notified_at: req.notified_at || null,
+            fulfilled_at: req.fulfilled_at || null,
+            updated_at: req.updated_at,
+          })
+          .or(`id.eq.${id},legacy_id.eq.${id}`)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase availability request update error:', error);
+          });
+      }
+    }
     return req;
   }
 
@@ -3502,6 +4310,18 @@ class DatabaseService {
 
     all.unshift(newDemand);
     setItem(STORAGE_KEYS.DEMAND_REQUESTS, all);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('demand_requests') as any)
+          .upsert({ ...newDemand, legacy_id: newDemand.id })
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase demand request upsert error:', error);
+          });
+      }
+    }
 
     // Operational Admin notification for unfulfilled local demand
     this.createNotification({
@@ -3531,6 +4351,24 @@ class DatabaseService {
     if (status === 'FULFILLED') req.fulfilled_at = new Date().toISOString();
 
     setItem(STORAGE_KEYS.DEMAND_REQUESTS, all);
+    this.emitChange();
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('demand_requests') as any)
+          .update({
+            status: req.status,
+            matched_at: req.matched_at || null,
+            fulfilled_at: req.fulfilled_at || null,
+            updated_at: req.updated_at,
+          })
+          .or(`id.eq.${id},legacy_id.eq.${id}`)
+          .then(({ error }: any) => {
+            if (error) console.warn('Supabase demand request update error:', error);
+          });
+      }
+    }
     return req;
   }
 

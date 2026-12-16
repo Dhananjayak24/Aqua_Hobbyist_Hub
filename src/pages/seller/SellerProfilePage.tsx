@@ -88,6 +88,7 @@ export const SellerProfilePage: React.FC = () => {
     if (!currentSeller || !user) return;
 
     setIsSaving(true);
+    const isResubmitting = currentSeller.status === 'REJECTED' || currentSeller.status === 'UNDER_REVIEW';
     const updated = {
       ...currentSeller,
       business_name: businessName.trim(),
@@ -106,17 +107,44 @@ export const SellerProfilePage: React.FC = () => {
       delivery_radius: typeof deliveryRadius === 'number' ? deliveryRadius : 15,
       service_radius: typeof serviceRadius === 'number' ? serviceRadius : 10,
       business_image: businessImage,
+      status: isResubmitting ? ('PENDING' as const) : currentSeller.status,
       updated_at: new Date().toISOString(),
     };
 
-    dbService.saveSeller(updated);
-    refreshProfiles();
+    const saveRes = await dbService.saveSellerAsync(updated);
     setIsSaving(false);
+
+    if (!saveRes.success) {
+      showToast({
+        type: 'error',
+        title: 'Save Failed',
+        message: saveRes.error
+          ? `Could not sync profile to server: ${saveRes.error}`
+          : 'Could not sync profile to server. Please try again.',
+      });
+      return;
+    }
+
+    if (isResubmitting) {
+      dbService.createNotification({
+        recipient_user_id: 'ADMIN',
+        type: 'SYSTEM_ALERT',
+        title: 'Seller Profile Resubmitted for Review',
+        message: `${updated.business_name} updated their verification details and resubmitted for approval.`,
+        related_entity_type: 'SELLER',
+        related_entity_id: user.id,
+        action_url: `/admin/sellers/${user.id}`,
+      });
+    }
+
+    refreshProfiles();
 
     showToast({
       type: 'success',
-      title: 'Profile Updated',
-      message: 'Your seller details have been saved.',
+      title: isResubmitting ? 'Application Resubmitted' : 'Profile Updated',
+      message: isResubmitting
+        ? 'Your updated seller profile has been resubmitted for admin review.'
+        : 'Your seller details have been saved.',
     });
 
     navigate('/seller/dashboard');

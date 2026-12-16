@@ -17,6 +17,9 @@ import {
   HelpCircle,
 } from 'lucide-react';
 
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
+
 export const SellerDashboardPage: React.FC = () => {
   const { user, sellerProfile, refreshProfiles } = useAuth();
 
@@ -24,7 +27,43 @@ export const SellerDashboardPage: React.FC = () => {
 
   useEffect(() => {
     refreshProfiles();
-  }, [refreshProfiles]);
+
+    const unsubDb = dbService.subscribe(() => {
+      refreshProfiles();
+      if (user) {
+        setSellerListings(dbService.getListingsBySeller(user.id));
+      }
+    });
+
+    if (user && isSupabaseConfigured()) {
+      dbService.syncWithSupabase().then(() => {
+        refreshProfiles();
+        setSellerListings(dbService.getListingsBySeller(user.id));
+      }).catch(() => {});
+
+      const unsubProfile = realtimeService.subscribeToSellerProfileStatus(user.id, () => {
+        dbService.syncWithSupabase().then(() => {
+          refreshProfiles();
+        });
+      });
+
+      const unsubListings = realtimeService.subscribeToListingUpdates(user.id, () => {
+        dbService.syncWithSupabase().then(() => {
+          setSellerListings(dbService.getListingsBySeller(user.id));
+        });
+      });
+
+      return () => {
+        unsubDb();
+        unsubProfile();
+        unsubListings();
+      };
+    }
+
+    return () => {
+      unsubDb();
+    };
+  }, [user, refreshProfiles]);
 
   const currentSeller = sellerProfile || (user ? dbService.getSellerByUserId(user.id) : null);
   const status = currentSeller?.status || 'PENDING';

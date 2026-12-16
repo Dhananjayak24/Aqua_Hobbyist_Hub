@@ -39,19 +39,23 @@ class RealtimeService {
             const row = payload.new;
             if (!row) return;
 
-            // Match recipient
+            // Match recipient across both unified (recipient_user_id) and legacy (user_id) schemas
+            const recipient = row.recipient_user_id || row.user_id;
             const isMatch =
-              row.user_id === userId ||
-              (role === 'ADMIN' && (row.user_id === 'ADMIN' || row.recipient_user_id === 'ADMIN'));
+              recipient === userId ||
+              recipient === 'ALL' ||
+              (role === 'ADMIN' && (recipient === 'ADMIN' || recipient === 'usr_admin_001'));
 
             if (isMatch) {
               const item: NotificationItem = {
                 id: row.id,
-                recipient_user_id: row.user_id || row.recipient_user_id || userId,
+                recipient_user_id: recipient || userId,
                 type: row.type || 'SYSTEM_ALERT',
                 title: row.title || 'Notification',
                 message: row.message || '',
-                action_url: row.link || row.action_url,
+                related_entity_type: row.related_entity_type,
+                related_entity_id: row.related_entity_id,
+                action_url: row.action_url || row.link,
                 read: row.read ?? false,
                 created_at: row.created_at || new Date().toISOString(),
               };
@@ -209,11 +213,11 @@ class RealtimeService {
   }
 
   /**
-   * Subscribes to listing status updates (for admin moderation / seller feedback).
+   * Subscribes to listing status updates for a specific seller.
    */
   public subscribeToListingUpdates(
     sellerId: string,
-    onListingUpdate: (listing: Partial<Listing>) => void
+    onListingUpdate: (listing: Partial<Listing>, eventType: string) => void
   ): UnsubscribeFn {
     if (!isSupabaseConfigured()) return () => {};
 
@@ -227,20 +231,25 @@ class RealtimeService {
         .on(
           'postgres_changes',
           {
-            event: 'UPDATE',
+            event: '*',
             schema: 'public',
             table: 'listings',
           },
           (payload: any) => {
-            const row = payload.new;
+            const row = payload.new || payload.old;
             if (!row || row.seller_id !== sellerId) return;
 
-            onListingUpdate({
-              id: row.legacy_id || row.id,
-              status: row.status,
-              rejection_reason: row.rejection_reason,
-              updated_at: row.updated_at,
-            });
+            onListingUpdate(
+              {
+                id: row.legacy_id || row.id,
+                title: row.title,
+                status: row.status,
+                rejection_reason: row.rejection_reason,
+                change_request_notes: row.change_request_notes,
+                updated_at: row.updated_at,
+              },
+              payload.eventType || 'UPDATE'
+            );
           }
         )
         .subscribe();
@@ -250,6 +259,126 @@ class RealtimeService {
       };
     } catch (err) {
       console.warn('Realtime listing update subscription notice:', err);
+      return () => {};
+    }
+  }
+
+  /**
+   * Subscribes to all listing submissions & moderation changes (for Admin moderation dashboards & storefront).
+   */
+  public subscribeToAllListings(
+    onListingChange: (listing: any, eventType: string) => void
+  ): UnsubscribeFn {
+    if (!isSupabaseConfigured()) return () => {};
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return () => {};
+
+    try {
+      const channelName = `realtime-all-listings-${Date.now()}`;
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'listings',
+          },
+          (payload: any) => {
+            const row = payload.new || payload.old;
+            if (!row) return;
+            onListingChange(row, payload.eventType || 'UPDATE');
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } catch (err) {
+      console.warn('Realtime all-listings subscription notice:', err);
+      return () => {};
+    }
+  }
+
+  /**
+   * Subscribes to new seller registrations or status changes for Admin live dashboard.
+   */
+  public subscribeToSellerRegistrations(
+    onSellerChange: (seller: any, eventType?: string) => void
+  ): UnsubscribeFn {
+    if (!isSupabaseConfigured()) return () => {};
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return () => {};
+
+    try {
+      const channelName = `realtime-admin-sellers-${Date.now()}`;
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'seller_profiles',
+          },
+          (payload: any) => {
+            const row = payload.new || payload.old;
+            if (!row) return;
+            onSellerChange(row, payload.eventType);
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } catch (err) {
+      console.warn('Realtime seller registration subscription notice:', err);
+      return () => {};
+    }
+  }
+
+  /**
+   * Subscribes to a specific seller's profile status update (for the seller's mobile phone dashboard).
+   */
+  public subscribeToSellerProfileStatus(
+    userId: string,
+    onStatusChange: (updatedProfile: any) => void
+  ): UnsubscribeFn {
+    if (!isSupabaseConfigured()) return () => {};
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return () => {};
+
+    try {
+      const channelName = `realtime-seller-profile-${userId}-${Date.now()}`;
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'seller_profiles',
+          },
+          (payload: any) => {
+            const row = payload.new;
+            if (!row) return;
+            if (row.user_id === userId || row.legacy_id === userId || row.id === userId) {
+              onStatusChange(row);
+            }
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } catch (err) {
+      console.warn('Realtime seller profile subscription notice:', err);
       return () => {};
     }
   }

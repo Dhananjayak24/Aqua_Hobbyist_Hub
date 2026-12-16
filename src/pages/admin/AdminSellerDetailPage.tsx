@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -30,6 +31,20 @@ export const AdminSellerDetailPage: React.FC = () => {
   const [actionReason, setActionReason] = useState('');
   const [suspensionType, setSuspensionType] = useState<'PERMANENT' | 'TEMPORARY'>('PERMANENT');
   const [suspensionEndDate, setSuspensionEndDate] = useState('');
+  const [, setVersion] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    const unsub = dbService.subscribe(() => setVersion((v) => v + 1));
+    if (isSupabaseConfigured()) {
+      setIsSyncing(true);
+      dbService.syncWithSupabase().finally(() => {
+        setIsSyncing(false);
+        setVersion((v) => v + 1);
+      });
+    }
+    return unsub;
+  }, [id]);
 
   const seller = id ? dbService.getSellerByUserId(id) : undefined;
   const sellerListings = id ? dbService.getListingsBySeller(id) : [];
@@ -42,7 +57,9 @@ export const AdminSellerDetailPage: React.FC = () => {
         <AdminNav />
         <div className="flex-1 p-8 text-center space-y-4">
           <Store className="w-12 h-12 text-slate-600 mx-auto" />
-          <h2 className="text-xl font-bold text-white">Seller Profile Not Found</h2>
+          <h2 className="text-xl font-bold text-white">
+            {isSyncing ? 'Fetching Seller Profile from Cloud...' : 'Seller Profile Not Found'}
+          </h2>
           <Link to="/admin/sellers" className="text-xs text-cyanGlow hover:underline">
             Back to Sellers Directory
           </Link>

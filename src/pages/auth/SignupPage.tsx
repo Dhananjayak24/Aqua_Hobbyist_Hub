@@ -149,9 +149,10 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
-    // Check if phone already belongs to an existing account
-    const existing = dbService.getUserByPhone(cleanPhone);
-    if (existing) {
+    // Check if phone already belongs to an existing account (allow logged-in BUYER upgrading to SELLER)
+    const isBuyerUpgrade = Boolean(isAuthenticated && role === 'BUYER' && user?.phone === cleanPhone.slice(-10));
+    const existing = dbService.getUserByPhone(cleanPhone.slice(-10));
+    if (existing && !isBuyerUpgrade) {
       setErrorMsg('A user with this mobile number is already registered. Please log in.');
       return;
     }
@@ -205,9 +206,10 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
-    // Check if phone already belongs to an existing account
-    const existing = dbService.getUserByPhone(cleanPhone);
-    if (existing) {
+    // Check if phone already belongs to an existing account (allow logged-in BUYER upgrading to SELLER)
+    const isBuyerUpgrade = Boolean(isAuthenticated && role === 'BUYER' && user?.phone === cleanPhone.slice(-10));
+    const existing = dbService.getUserByPhone(cleanPhone.slice(-10));
+    if (existing && !isBuyerUpgrade) {
       setErrorMsg('A user with this mobile number is already registered. Please log in.');
       return;
     }

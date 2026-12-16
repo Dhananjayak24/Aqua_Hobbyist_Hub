@@ -214,6 +214,14 @@ const AppLayout: React.FC = () => {
             }
           />
           <Route
+            path="/seller/listings/edit/:id"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <ListingFormPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/seller/inventory"
             element={
               <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>

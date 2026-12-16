@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -14,6 +16,8 @@ import {
   Clock,
   Shield,
   ArrowRight,
+  RefreshCw,
+  Cloud,
 } from 'lucide-react';
 
 export const AdminModerationQueuePage: React.FC = () => {
@@ -27,10 +31,55 @@ export const AdminModerationQueuePage: React.FC = () => {
     name: string;
   } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [sellers, setSellers] = useState(() => dbService.getSellers());
+  const [listings, setListings] = useState(() => dbService.getListings());
+  const [reports, setReports] = useState(() => dbService.getReports());
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
-  const sellers = dbService.getSellers();
-  const listings = dbService.getListings();
-  const reports = dbService.getReports();
+  const refreshLocal = useCallback(() => {
+    setSellers(dbService.getSellers());
+    setListings(dbService.getListings());
+    setReports(dbService.getReports());
+  }, []);
+
+  const syncFromCloud = useCallback(async (showSyncToast = false) => {
+    refreshLocal();
+    if (!isSupabaseConfigured()) return;
+    setIsSyncing(true);
+    try {
+      const res = await dbService.syncWithSupabase();
+      refreshLocal();
+      if (showSyncToast) {
+        showToast({
+          type: res.success ? 'success' : 'warning',
+          title: res.success ? 'Queue Synced' : 'Partial Sync',
+          message: res.success
+            ? 'Fetched latest pending sellers, listings, and reports from cloud.'
+            : res.error || 'Some records failed to sync.',
+        });
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [refreshLocal, showToast]);
+
+  useEffect(() => {
+    syncFromCloud(false);
+
+    const unsubDb = dbService.subscribe(refreshLocal);
+    const unsubSellers = realtimeService.subscribeToSellerRegistrations(() => {
+      syncFromCloud(false);
+    });
+    const unsubListings = realtimeService.subscribeToAllListings(() => {
+      syncFromCloud(false);
+    });
+
+    return () => {
+      unsubDb();
+      unsubSellers();
+      unsubListings();
+    };
+  }, [syncFromCloud, refreshLocal]);
 
   const pendingSellers = sellers.filter((s) => s.status === 'PENDING' || s.status === 'UNDER_REVIEW');
   const pendingListings = listings.filter((l) => l.status === 'PENDING_REVIEW' || l.status === 'REQUEST_CHANGES');
@@ -42,6 +91,7 @@ export const AdminModerationQueuePage: React.FC = () => {
     if (!user) return;
     const ok = dbService.approveListing(id, user.id, user.name, 'Approved via Moderation Queue');
     if (ok) {
+      refreshLocal();
       showToast({
         type: 'success',
         title: 'Listing Approved',
@@ -54,6 +104,7 @@ export const AdminModerationQueuePage: React.FC = () => {
     if (!user) return;
     const ok = dbService.approveSeller(userId, user.id, user.name, 'Approved via Moderation Queue');
     if (ok) {
+      refreshLocal();
       showToast({
         type: 'success',
         title: 'Seller Approved',
@@ -88,6 +139,7 @@ export const AdminModerationQueuePage: React.FC = () => {
       });
     }
 
+    refreshLocal();
     setRejectModalItem(null);
     setRejectReason('');
   };
@@ -119,8 +171,24 @@ export const AdminModerationQueuePage: React.FC = () => {
             </p>
           </div>
 
-          {/* Quick Filter Tabs */}
-          <div className="flex items-center gap-1 bg-ocean-900/80 p-1 rounded-2xl border border-ocean-800 self-start">
+          {/* Quick Filter Tabs & Sync */}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            {isSupabaseConfigured() && (
+              <span className="text-[10px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                <Cloud className="w-3 h-3" />
+                <span>Cloud Active</span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => syncFromCloud(true)}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Cloud'}</span>
+            </button>
+            <div className="flex items-center gap-1 bg-ocean-900/80 p-1 rounded-2xl border border-ocean-800">
             {[
               { key: 'ALL', label: `All (${totalQueueCount})` },
               { key: 'SELLERS', label: `Sellers (${pendingSellers.length})` },
@@ -140,6 +208,7 @@ export const AdminModerationQueuePage: React.FC = () => {
                 {tab.label}
               </button>
             ))}
+            </div>
           </div>
         </div>
 

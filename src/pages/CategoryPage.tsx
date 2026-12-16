@@ -30,6 +30,13 @@ export const CategoryPage: React.FC = () => {
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<string>(speciesParam);
   const [searchQuery, setSearchQuery] = useState<string>(queryParam);
   const [waterFilter, setWaterFilter] = useState<string>('ALL');
+  const [syncVersion, setSyncVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const unsub = dbService.subscribe(() => setSyncVersion((v) => v + 1));
+    dbService.syncWithSupabase().catch(() => {});
+    return unsub;
+  }, []);
 
   useEffect(() => {
     setSearchQuery(queryParam);
@@ -75,7 +82,7 @@ export const CategoryPage: React.FC = () => {
       1,
       24
     ).results;
-  }, [currentCategory, selectedSpeciesId, waterFilter, queryParam]);
+  }, [currentCategory, selectedSpeciesId, waterFilter, queryParam, syncVersion]);
 
   const filteredSpecies = useMemo(() => {
     return speciesList.filter((sp) => {

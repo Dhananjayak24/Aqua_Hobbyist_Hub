@@ -19,9 +19,11 @@ export const SellersDirectoryPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
-    // Only show approved verified sellers in the public directory
-    const approvedSellers = dbService.getApprovedSellers();
-    setSellers(approvedSellers);
+    const loadApproved = () => setSellers(dbService.getApprovedSellers());
+    loadApproved();
+    const unsub = dbService.subscribe(loadApproved);
+    dbService.syncWithSupabase().catch(() => {});
+    return unsub;
   }, []);
 
   const filteredSellers = sellers.filter((s) => {

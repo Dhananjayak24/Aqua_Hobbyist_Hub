@@ -50,6 +50,13 @@ export const SearchPage: React.FC = () => {
   const [maxPrice, setMaxPrice] = useState<string>('');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'GRID' | 'MAP'>('GRID');
+  const [syncVersion, setSyncVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const unsub = dbService.subscribe(() => setSyncVersion((v) => v + 1));
+    dbService.syncWithSupabase().catch(() => {});
+    return unsub;
+  }, []);
 
   // Sync state when URL searchParams change
   useEffect(() => {
@@ -119,6 +126,7 @@ export const SearchPage: React.FC = () => {
     selectedLocation.latitude,
     selectedLocation.longitude,
     sortBy,
+    syncVersion,
   ]);
 
   const handleNotifyMe = () => {

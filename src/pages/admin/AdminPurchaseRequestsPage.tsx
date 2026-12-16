@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { dbService } from '../../services/dbService';
 import { PurchaseRequest, PurchaseRequestStatus } from '../../types/purchaseRequest';
 import { UNIT_TYPE_LABELS } from '../../types/listing';
@@ -13,7 +13,14 @@ export const AdminPurchaseRequestsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [inspectedRequest, setInspectedRequest] = useState<PurchaseRequest | null>(null);
 
-  const allRequests = dbService.getPurchaseRequests();
+  const [allRequests, setAllRequests] = useState(() => dbService.getPurchaseRequests());
+
+  useEffect(() => {
+    const refresh = () => setAllRequests(dbService.getPurchaseRequests());
+    const unsub = dbService.subscribe(refresh);
+    dbService.syncWithSupabase().then(refresh).catch(() => {});
+    return unsub;
+  }, []);
 
   const filteredRequests = allRequests.filter((req) => {
     if (selectedStatus !== 'ALL' && req.status !== selectedStatus) return false;

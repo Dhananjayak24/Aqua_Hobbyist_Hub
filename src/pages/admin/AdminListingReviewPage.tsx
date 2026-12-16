@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { AdminNav } from '../../components/admin/AdminNav';
@@ -28,18 +29,32 @@ export const AdminListingReviewPage: React.FC = () => {
 
   const [notes, setNotes] = useState<string>('');
   const [modalAction, setModalAction] = useState<ListingStatus | null>(null);
+  const [version, setVersion] = useState<number>(0);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+
+  useEffect(() => {
+    const unsub = dbService.subscribe(() => setVersion((v) => v + 1));
+    if (isSupabaseConfigured()) {
+      setIsSyncing(true);
+      dbService.syncWithSupabase().finally(() => {
+        setIsSyncing(false);
+        setVersion((v) => v + 1);
+      });
+    }
+    return unsub;
+  }, [id]);
 
   const listing = useMemo(() => {
     return id ? dbService.getListingById(id) : undefined;
-  }, [id]);
+  }, [id, version]);
 
   const seller = useMemo(() => {
     return listing ? dbService.getSellerByUserId(listing.seller_id) : undefined;
-  }, [listing]);
+  }, [listing, version]);
 
   const species = useMemo(() => {
     return listing?.species_id ? dbService.getSpeciesById(listing.species_id) : undefined;
-  }, [listing]);
+  }, [listing, version]);
 
   if (!listing) {
     return (
@@ -47,7 +62,9 @@ export const AdminListingReviewPage: React.FC = () => {
         <AdminNav />
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="glass-panel p-8 rounded-3xl border border-ocean-700 text-center space-y-4 max-w-md">
-            <h2 className="text-xl font-bold text-white">Listing Not Found</h2>
+            <h2 className="text-xl font-bold text-white">
+              {isSyncing ? 'Fetching Listing from Cloud...' : 'Listing Not Found'}
+            </h2>
             <Link
               to="/admin/listings"
               className="inline-block px-5 py-2.5 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold"
