@@ -24,6 +24,7 @@ export const SellerDashboardPage: React.FC = () => {
   const { user, sellerProfile, refreshProfiles } = useAuth();
 
   const [sellerListings, setSellerListings] = useState<Listing[]>([]);
+  const [, setSyncTick] = useState<number>(0);
 
   useEffect(() => {
     refreshProfiles();
@@ -33,12 +34,14 @@ export const SellerDashboardPage: React.FC = () => {
       if (user) {
         setSellerListings(dbService.getListingsBySeller(user.id));
       }
+      setSyncTick((t) => t + 1);
     });
 
     if (user && isSupabaseConfigured()) {
       dbService.syncWithSupabase().then(() => {
         refreshProfiles();
         setSellerListings(dbService.getListingsBySeller(user.id));
+        setSyncTick((t) => t + 1);
       }).catch(() => {});
 
       const unsubProfile = realtimeService.subscribeToSellerProfileStatus(user.id, () => {
@@ -313,17 +316,43 @@ export const SellerDashboardPage: React.FC = () => {
             <span className="text-[10px] text-slate-400 block">Unmet buyer requests</span>
           </Link>
 
-          <div className="p-4 rounded-2xl glass-panel border border-emerald-500/30 space-y-1">
-            <span className="text-emerald-300 text-xs font-semibold">Active & Live</span>
-            <div className="text-2xl font-bold font-mono text-emerald-400">{approvedListings.length}</div>
-            <span className="text-[10px] text-slate-400 block">Out of {sellerListings.length} total</span>
-          </div>
+          <Link
+            to="/seller/listings?tab=APPROVED"
+            className="p-4 rounded-2xl glass-panel border border-emerald-500/30 hover:border-emerald-400 transition-all space-y-1 group block"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-300 text-xs font-semibold">Active & Live</span>
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-500/70 group-hover:text-emerald-300 transition-colors" />
+            </div>
+            <div className="text-2xl font-bold font-mono text-emerald-400 group-hover:text-emerald-300">
+              {approvedListings.length}
+            </div>
+            <span className="text-[10px] text-slate-400 block">
+              Out of {sellerListings.length} total • Click to view
+            </span>
+          </Link>
 
-          <div className="p-4 rounded-2xl glass-panel border border-amber-500/30 space-y-1">
-            <span className="text-amber-300 text-xs font-semibold">In Moderation</span>
-            <div className="text-2xl font-bold font-mono text-amber-400">{moderationItemsCount}</div>
-            <span className="text-[10px] text-slate-400 block">Pending review</span>
-          </div>
+          <Link
+            to={
+              pendingReviewListings.length > 0
+                ? '/seller/listings?tab=PENDING_REVIEW'
+                : changesRequestedListings.length + rejectedListings.length > 0
+                ? '/seller/listings?tab=REJECTED'
+                : '/seller/listings?tab=ALL'
+            }
+            className="p-4 rounded-2xl glass-panel border border-amber-500/30 hover:border-amber-400 transition-all space-y-1 group block"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-amber-300 text-xs font-semibold">In Moderation</span>
+              <ExternalLink className="w-3.5 h-3.5 text-amber-500/70 group-hover:text-amber-300 transition-colors" />
+            </div>
+            <div className="text-2xl font-bold font-mono text-amber-400 group-hover:text-amber-300">
+              {moderationItemsCount}
+            </div>
+            <span className="text-[10px] text-slate-400 block">
+              Pending review • Click to view
+            </span>
+          </Link>
         </div>
 
         {/* Phase 4 & Phase 8 Quick Links Banner */}

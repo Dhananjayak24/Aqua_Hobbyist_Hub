@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { analyticsService } from '../../services/analyticsService';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -24,9 +25,33 @@ export const SellerRequestDetailPage: React.FC = () => {
   const { showToast } = useToast();
 
   const [request, setRequest] = useState(() => (id ? dbService.getPurchaseRequestById(id) : undefined));
+  const [isSyncing, setIsSyncing] = useState(false);
   const [responseNote, setResponseNote] = useState('');
   const [rejectReason, setRejectReason] = useState('Out of stock currently');
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (id) {
+      setRequest(dbService.getPurchaseRequestById(id));
+    }
+
+    const unsubDb = dbService.subscribe(() => {
+      if (id) setRequest(dbService.getPurchaseRequestById(id));
+    });
+
+    if (id && isSupabaseConfigured()) {
+      setIsSyncing(true);
+      dbService
+        .syncWithSupabase()
+        .then(() => {
+          setRequest(dbService.getPurchaseRequestById(id));
+        })
+        .catch(() => {})
+        .finally(() => setIsSyncing(false));
+    }
+
+    return unsubDb;
+  }, [id]);
 
   // Tenant authorization check
   const isAuthorized = Boolean(user && request && (user.role === 'ADMIN' || request.seller_id === user.id));
@@ -49,8 +74,14 @@ export const SellerRequestDetailPage: React.FC = () => {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-4 text-center">
         <div className="space-y-3">
-          <h2 className="text-xl font-bold text-white">Purchase Request Not Found</h2>
-          <p className="text-xs text-slate-400">This request might have been removed or does not exist.</p>
+          <h2 className="text-xl font-bold text-white">
+            {isSyncing ? 'Loading Purchase Request...' : 'Purchase Request Not Found'}
+          </h2>
+          <p className="text-xs text-slate-400">
+            {isSyncing
+              ? 'Fetching the latest inquiry details from cloud storage.'
+              : 'This request might have been removed or does not exist.'}
+          </p>
           <Link
             to="/seller/requests"
             className="inline-block px-4 py-2 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold"
@@ -323,7 +354,7 @@ export const SellerRequestDetailPage: React.FC = () => {
                   </p>
                   <div className="flex items-center gap-3 pt-1">
                     <span className="font-mono font-bold text-sm text-cyanGlow">
-                      ₹{request.price_at_request.toLocaleString('en-IN')} / unit
+                      ₹{Number(request.price_at_request || 0).toLocaleString('en-IN')} / unit
                     </span>
                     <span className="text-xs text-slate-400">
                       Requested: <strong className="text-white font-mono">{request.quantity} units</strong>
@@ -335,7 +366,7 @@ export const SellerRequestDetailPage: React.FC = () => {
               <div className="pt-3 border-t border-ocean-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400">Snapshot Total Value:</span>
                 <span className="font-mono font-extrabold text-lg text-cyanGlow">
-                  ₹{(request.quantity * request.price_at_request).toLocaleString('en-IN')}
+                  ₹{(Number(request.quantity || 1) * Number(request.price_at_request || 0)).toLocaleString('en-IN')}
                 </span>
               </div>
 
@@ -357,7 +388,7 @@ export const SellerRequestDetailPage: React.FC = () => {
               </h3>
 
               <div className="space-y-4 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-ocean-800 pl-8">
-                {request.timeline.map((event, idx) => (
+                {(request.timeline || []).map((event, idx) => (
                   <div key={idx} className="relative space-y-0.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-cyanGlow absolute -left-[26px] top-1.5 ring-4 ring-ocean-950" />
                     <div className="flex items-center justify-between text-xs">

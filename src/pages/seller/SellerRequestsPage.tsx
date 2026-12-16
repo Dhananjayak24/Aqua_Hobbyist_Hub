@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
 import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PurchaseRequest, PurchaseRequestStatus, PURCHASE_REQUEST_STATUS_LABELS } from '../../types/purchaseRequest';
@@ -40,7 +41,20 @@ export const SellerRequestsPage: React.FC = () => {
   useEffect(() => {
     refreshRequests();
 
-    if (!user) return;
+    const unsubDb = dbService.subscribe(() => {
+      refreshRequests();
+    });
+
+    if (!user) return unsubDb;
+
+    if (isSupabaseConfigured()) {
+      dbService
+        .syncWithSupabase()
+        .then(() => {
+          refreshRequests();
+        })
+        .catch(() => {});
+    }
 
     // Realtime channel subscription for instant incoming buyer inquiries
     const unsubscribe = realtimeService.subscribeToSellerPurchaseRequests(user.id, (newReq, eventType) => {
@@ -54,6 +68,10 @@ export const SellerRequestsPage: React.FC = () => {
         return [newReq, ...prev];
       });
 
+      if (isSupabaseConfigured()) {
+        dbService.syncWithSupabase().then(() => refreshRequests()).catch(() => {});
+      }
+
       if (eventType === 'INSERT') {
         showToast({
           type: 'info',
@@ -63,7 +81,10 @@ export const SellerRequestsPage: React.FC = () => {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubDb();
+      unsubscribe();
+    };
   }, [user, refreshRequests, showToast]);
 
   const requests = requestsList;
@@ -73,10 +94,10 @@ export const SellerRequestsPage: React.FC = () => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
-        req.public_request_id.toLowerCase().includes(q) ||
-        req.product_title.toLowerCase().includes(q) ||
-        req.buyer_name.toLowerCase().includes(q) ||
-        (req.buyer_taluk && req.buyer_taluk.toLowerCase().includes(q))
+        (req.public_request_id || '').toLowerCase().includes(q) ||
+        (req.product_title || '').toLowerCase().includes(q) ||
+        (req.buyer_name || '').toLowerCase().includes(q) ||
+        Boolean(req.buyer_taluk && req.buyer_taluk.toLowerCase().includes(q))
       );
     }
     return true;
@@ -301,10 +322,10 @@ export const SellerRequestsPage: React.FC = () => {
                         </span>
                         <span className="text-slate-500">•</span>
                         <span className="font-mono font-extrabold text-cyanGlow">
-                          ₹{(req.quantity * req.price_at_request).toLocaleString('en-IN')}
+                          ₹{(Number(req.quantity || 1) * Number(req.price_at_request || 0)).toLocaleString('en-IN')}
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          (@ ₹{req.price_at_request}/unit)
+                          (@ ₹{Number(req.price_at_request || 0).toLocaleString('en-IN')}/unit)
                         </span>
                       </div>
                       {req.buyer_message && (

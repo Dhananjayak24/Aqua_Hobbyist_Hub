@@ -829,7 +829,17 @@ class DatabaseService {
         remoteRequests.forEach((rr: any) => {
           const rId = rr.legacy_id || rr.id;
           const idx = mergedReqs.findIndex((r) => r.id === rId || r.id === rr.id);
-          const normalized = { ...rr, id: rId, timeline: Array.isArray(rr.timeline) ? rr.timeline : [] };
+          const normalized = {
+            ...rr,
+            id: rId,
+            quantity: Number(rr.quantity ?? 1),
+            price_at_request: Number(rr.price_at_request ?? 0),
+            original_price_at_request:
+              rr.original_price_at_request != null ? Number(rr.original_price_at_request) : undefined,
+            discount_at_request:
+              rr.discount_at_request != null ? Number(rr.discount_at_request) : undefined,
+            timeline: Array.isArray(rr.timeline) ? rr.timeline : [],
+          };
           if (idx >= 0) {
             mergedReqs[idx] = { ...mergedReqs[idx], ...normalized };
           } else {
@@ -4275,7 +4285,7 @@ class DatabaseService {
       if (filter?.buyerId && r.buyer_id !== filter.buyerId) return false;
       if (filter?.categoryId && filter.categoryId !== 'ALL' && r.category_id !== filter.categoryId) return false;
       if (filter?.speciesId && filter.speciesId !== 'ALL' && r.species_id !== filter.speciesId) return false;
-      if (filter?.taluk && filter.taluk !== 'ALL' && r.taluk !== filter.taluk) return false;
+      if (filter?.taluk && filter.taluk !== 'ALL' && r.taluk && r.taluk !== 'ALL' && r.taluk !== filter.taluk) return false;
       if (filter?.status && filter.status !== 'ALL' && r.status !== filter.status) return false;
       return true;
     }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -4397,9 +4407,11 @@ class DatabaseService {
     const map = new Map<string, AggregatedDemandItem>();
 
     for (const d of demandList) {
-      const cleanTaluk = d.taluk || 'Coastal Karnataka';
-      const cleanName = d.product_name.trim();
+      const cleanTaluk = !d.taluk || d.taluk === 'ALL' ? 'All Coastal Karnataka' : d.taluk;
+      const cleanName = (d.product_name || 'Aquatic Specimen').trim();
       const groupKey = `${cleanName.toLowerCase()}_${cleanTaluk.toLowerCase()}`;
+      const minBudget = d.min_budget != null ? Number(d.min_budget) : undefined;
+      const maxBudget = d.max_budget != null ? Number(d.max_budget) : undefined;
 
       if (!map.has(groupKey)) {
         map.set(groupKey, {
@@ -4409,20 +4421,20 @@ class DatabaseService {
           species_id: d.species_id,
           taluk: cleanTaluk,
           interested_buyers_count: 1,
-          total_quantity_wanted: d.quantity_wanted || 1,
-          observed_min_budget: d.min_budget,
-          observed_max_budget: d.max_budget,
+          total_quantity_wanted: Number(d.quantity_wanted || 1),
+          observed_min_budget: minBudget && !Number.isNaN(minBudget) ? minBudget : undefined,
+          observed_max_budget: maxBudget && !Number.isNaN(maxBudget) ? maxBudget : undefined,
           latest_request_date: d.created_at,
         });
       } else {
         const item = map.get(groupKey)!;
         item.interested_buyers_count += 1;
-        item.total_quantity_wanted += d.quantity_wanted || 1;
-        if (d.min_budget && (!item.observed_min_budget || d.min_budget < item.observed_min_budget)) {
-          item.observed_min_budget = d.min_budget;
+        item.total_quantity_wanted += Number(d.quantity_wanted || 1);
+        if (minBudget && !Number.isNaN(minBudget) && (!item.observed_min_budget || minBudget < item.observed_min_budget)) {
+          item.observed_min_budget = minBudget;
         }
-        if (d.max_budget && (!item.observed_max_budget || d.max_budget > item.observed_max_budget)) {
-          item.observed_max_budget = d.max_budget;
+        if (maxBudget && !Number.isNaN(maxBudget) && (!item.observed_max_budget || maxBudget > item.observed_max_budget)) {
+          item.observed_max_budget = maxBudget;
         }
       }
     }

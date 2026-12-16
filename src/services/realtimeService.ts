@@ -382,6 +382,45 @@ class RealtimeService {
       return () => {};
     }
   }
+
+  /**
+   * Subscribes to new or updated buyer demand requests ("I Want This") for Seller Demand Radar.
+   */
+  public subscribeToDemandRequests(
+    onDemandChange: (demand: any, eventType?: string) => void
+  ): UnsubscribeFn {
+    if (!isSupabaseConfigured()) return () => {};
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return () => {};
+
+    try {
+      const channelName = `realtime-demand-requests-${Date.now()}`;
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'demand_requests',
+          },
+          (payload: any) => {
+            const row = payload.new || payload.old;
+            if (!row) return;
+            onDemandChange(row, payload.eventType);
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } catch (err) {
+      console.warn('Realtime demand requests subscription notice:', err);
+      return () => {};
+    }
+  }
 }
 
 export const realtimeService = new RealtimeService();

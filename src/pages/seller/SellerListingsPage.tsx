@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
 import { realtimeService } from '../../services/realtimeService';
 import { isSupabaseConfigured } from '../../lib/supabase';
@@ -22,11 +22,32 @@ import {
 export const SellerListingsPage: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<string>('ALL');
+  const validTabs = ['ALL', 'APPROVED', 'PENDING_REVIEW', 'DRAFT', 'REJECTED', 'OUT_OF_STOCK'];
+  const tabParam = searchParams.get('tab');
+  const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'ALL';
+
+  const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
+
+  const handleTabChange = (tabId: string) => {
+    setActiveTab(tabId);
+    if (tabId === 'ALL') {
+      searchParams.delete('tab');
+    } else {
+      searchParams.set('tab', tabId);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
 
   const syncFromCloud = useCallback(async () => {
     if (!isSupabaseConfigured()) return;
@@ -65,6 +86,8 @@ export const SellerListingsPage: React.FC = () => {
       if (activeTab !== 'ALL') {
         if (activeTab === 'OUT_OF_STOCK') {
           if (item.stock_quantity > 0 && item.status !== 'OUT_OF_STOCK') return false;
+        } else if (activeTab === 'REJECTED') {
+          if (item.status !== 'REJECTED' && item.status !== 'REQUEST_CHANGES') return false;
         } else if (item.status !== activeTab) {
           return false;
         }
@@ -171,7 +194,7 @@ export const SellerListingsPage: React.FC = () => {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2 border ${
                 activeTab === tab.id
                   ? 'bg-aqua-500 text-ocean-950 border-aqua-400 shadow-glow-cyan/40'

@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   Radar,
   ArrowLeft,
@@ -17,6 +19,33 @@ export const SellerDemandPage: React.FC = () => {
   const [selectedTaluk, setSelectedTaluk] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [, setRefreshKey] = useState<number>(0);
+
+  useEffect(() => {
+    const unsubDb = dbService.subscribe(() => {
+      setRefreshKey((k) => k + 1);
+    });
+
+    let unsubDemand = () => {};
+    if (isSupabaseConfigured()) {
+      dbService
+        .syncWithSupabase()
+        .then(() => setRefreshKey((k) => k + 1))
+        .catch(() => {});
+
+      unsubDemand = realtimeService.subscribeToDemandRequests(() => {
+        dbService
+          .syncWithSupabase()
+          .then(() => setRefreshKey((k) => k + 1))
+          .catch(() => {});
+      });
+    }
+
+    return () => {
+      unsubDb();
+      unsubDemand();
+    };
+  }, []);
 
   const categories = dbService.getCategories();
   const aggregatedDemand = dbService.getAggregatedDemand(
