@@ -67,6 +67,16 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function isSameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [buyerProfile, setBuyerProfile] = useState<BuyerProfile | null>(null);
@@ -75,29 +85,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loadUserData = useCallback((currentUser: User | null) => {
     if (!currentUser) {
-      setUser(null);
-      setBuyerProfile(null);
-      setSellerProfile(null);
+      setUser((prev) => (prev === null ? prev : null));
+      setBuyerProfile((prev) => (prev === null ? prev : null));
+      setSellerProfile((prev) => (prev === null ? prev : null));
       analyticsService.setAuthenticatedUser(undefined);
       return;
     }
 
-    setUser(currentUser);
+    setUser((prev) => (isSameJson(prev, currentUser) ? prev : currentUser));
 
     let sId: string | undefined = undefined;
     if (currentUser.role === 'BUYER') {
       const bProfile = dbService.getBuyerByUserId(currentUser.id) || null;
-      setBuyerProfile(bProfile);
+      setBuyerProfile((prev) => (isSameJson(prev, bProfile) ? prev : bProfile));
     } else {
-      setBuyerProfile(null);
+      setBuyerProfile((prev) => (prev === null ? prev : null));
     }
 
     if (currentUser.role === 'SELLER') {
       const sProfile = dbService.getSellerByUserId(currentUser.id) || null;
-      setSellerProfile(sProfile);
+      setSellerProfile((prev) => (isSameJson(prev, sProfile) ? prev : sProfile));
       sId = sProfile?.user_id;
     } else {
-      setSellerProfile(null);
+      setSellerProfile((prev) => (prev === null ? prev : null));
     }
 
     analyticsService.setAuthenticatedUser({

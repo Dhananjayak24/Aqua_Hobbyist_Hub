@@ -18,26 +18,28 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { user, role } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
+  const userId = user?.id;
+
   const refreshNotifications = useCallback(() => {
-    if (!user) {
+    if (!userId) {
       setNotifications([]);
       return;
     }
 
-    const recipientKey = role === 'ADMIN' ? 'ADMIN' : user.id;
+    const recipientKey = role === 'ADMIN' ? 'ADMIN' : userId;
     const userNotifs = dbService.getNotifications(recipientKey);
     setNotifications(userNotifs);
-  }, [user, role]);
+  }, [userId, role]);
 
   useEffect(() => {
     refreshNotifications();
 
-    if (!user) return;
+    if (!userId) return;
 
     const unsubDb = dbService.subscribe(refreshNotifications);
 
     // Supabase Realtime Subscription for instantaneous notifications
-    const unsubscribe = realtimeService.subscribeToNotifications(user.id, role, (newNotif) => {
+    const unsubscribe = realtimeService.subscribeToNotifications(userId, role, (newNotif) => {
       setNotifications((prev) => {
         if (prev.some((n) => n.id === newNotif.id)) return prev;
         return [newNotif, ...prev];
@@ -54,7 +56,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       unsubscribe();
       clearInterval(interval);
     };
-  }, [user, role, refreshNotifications]);
+  }, [userId, role, refreshNotifications]);
 
   const markAsRead = (id: string) => {
     dbService.markNotificationAsRead(id);

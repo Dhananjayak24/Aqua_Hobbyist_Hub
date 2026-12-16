@@ -33,10 +33,12 @@ export const SellerRequestsPage: React.FC = () => {
   const [actionNote, setActionNote] = useState('');
   const [rejectReason, setRejectReason] = useState('Out of stock currently');
 
+  const userId = user?.id;
+
   const refreshRequests = useCallback(() => {
-    if (!user) return;
-    setRequestsList(dbService.getPurchaseRequests({ sellerId: user.id }));
-  }, [user]);
+    if (!userId) return;
+    setRequestsList(dbService.getPurchaseRequests({ sellerId: userId }));
+  }, [userId]);
 
   useEffect(() => {
     refreshRequests();
@@ -45,7 +47,7 @@ export const SellerRequestsPage: React.FC = () => {
       refreshRequests();
     });
 
-    if (!user) return unsubDb;
+    if (!userId) return unsubDb;
 
     if (isSupabaseConfigured()) {
       dbService
@@ -57,7 +59,7 @@ export const SellerRequestsPage: React.FC = () => {
     }
 
     // Realtime channel subscription for instant incoming buyer inquiries
-    const unsubscribe = realtimeService.subscribeToSellerPurchaseRequests(user.id, (newReq, eventType) => {
+    const unsubscribe = realtimeService.subscribeToSellerPurchaseRequests(userId, (newReq, eventType) => {
       setRequestsList((prev) => {
         const index = prev.findIndex((r) => r.id === newReq.id || r.public_request_id === newReq.public_request_id);
         if (index >= 0) {
@@ -85,7 +87,7 @@ export const SellerRequestsPage: React.FC = () => {
       unsubDb();
       unsubscribe();
     };
-  }, [user, refreshRequests, showToast]);
+  }, [userId, refreshRequests, showToast]);
 
   const requests = requestsList;
 

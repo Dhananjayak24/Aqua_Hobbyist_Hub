@@ -60,13 +60,15 @@ export const SellerListingsPage: React.FC = () => {
     }
   }, []);
 
+  const userId = user?.id;
+
   useEffect(() => {
     const unsubDb = dbService.subscribe(() => setRefreshKey((k) => k + 1));
     syncFromCloud();
 
-    if (!user) return unsubDb;
+    if (!userId) return unsubDb;
 
-    const unsubListings = realtimeService.subscribeToListingUpdates(user.id, () => {
+    const unsubListings = realtimeService.subscribeToListingUpdates(userId, () => {
       syncFromCloud();
     });
 
@@ -74,11 +76,11 @@ export const SellerListingsPage: React.FC = () => {
       unsubDb();
       unsubListings();
     };
-  }, [user, syncFromCloud]);
+  }, [userId, syncFromCloud]);
 
   const rawListings = useMemo(() => {
-    return user ? dbService.getListingsBySeller(user.id) : [];
-  }, [user, refreshKey]);
+    return userId ? dbService.getListingsBySeller(userId) : [];
+  }, [userId, refreshKey]);
 
   const filteredListings = useMemo(() => {
     return rawListings.filter((item) => {

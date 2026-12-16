@@ -26,34 +26,41 @@ export const SellerDashboardPage: React.FC = () => {
   const [sellerListings, setSellerListings] = useState<Listing[]>([]);
   const [, setSyncTick] = useState<number>(0);
 
+  const userId = user?.id;
+
   useEffect(() => {
     refreshProfiles();
+    if (userId) {
+      setSellerListings(dbService.getListingsBySeller(userId));
+    }
 
     const unsubDb = dbService.subscribe(() => {
       refreshProfiles();
-      if (user) {
-        setSellerListings(dbService.getListingsBySeller(user.id));
+      if (userId) {
+        setSellerListings(dbService.getListingsBySeller(userId));
       }
       setSyncTick((t) => t + 1);
     });
 
-    if (user && isSupabaseConfigured()) {
+    if (userId && isSupabaseConfigured()) {
       dbService.syncWithSupabase().then(() => {
         refreshProfiles();
-        setSellerListings(dbService.getListingsBySeller(user.id));
+        setSellerListings(dbService.getListingsBySeller(userId));
         setSyncTick((t) => t + 1);
       }).catch(() => {});
 
-      const unsubProfile = realtimeService.subscribeToSellerProfileStatus(user.id, () => {
+      const unsubProfile = realtimeService.subscribeToSellerProfileStatus(userId, () => {
         dbService.syncWithSupabase().then(() => {
           refreshProfiles();
-        });
+          setSyncTick((t) => t + 1);
+        }).catch(() => {});
       });
 
-      const unsubListings = realtimeService.subscribeToListingUpdates(user.id, () => {
+      const unsubListings = realtimeService.subscribeToListingUpdates(userId, () => {
         dbService.syncWithSupabase().then(() => {
-          setSellerListings(dbService.getListingsBySeller(user.id));
-        });
+          setSellerListings(dbService.getListingsBySeller(userId));
+          setSyncTick((t) => t + 1);
+        }).catch(() => {});
       });
 
       return () => {
@@ -66,16 +73,16 @@ export const SellerDashboardPage: React.FC = () => {
     return () => {
       unsubDb();
     };
-  }, [user, refreshProfiles]);
+  }, [userId, refreshProfiles]);
 
-  const currentSeller = sellerProfile || (user ? dbService.getSellerByUserId(user.id) : null);
+  const currentSeller = sellerProfile || (userId ? dbService.getSellerByUserId(userId) : null);
   const status = currentSeller?.status || 'PENDING';
 
   useEffect(() => {
-    if (user) {
-      setSellerListings(dbService.getListingsBySeller(user.id));
+    if (userId) {
+      setSellerListings(dbService.getListingsBySeller(userId));
     }
-  }, [user]);
+  }, [userId]);
 
   const approvedListings = sellerListings.filter((l) => l.status === 'APPROVED');
   const pendingReviewListings = sellerListings.filter((l) => l.status === 'PENDING_REVIEW');

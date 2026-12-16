@@ -1120,11 +1120,29 @@ class DatabaseService {
     user.updated_at = new Date().toISOString();
     this.saveUser(user);
 
-    // If user is a seller whose seller profile is suspended, also lift seller suspension
-    if (user.role === 'SELLER') {
-      const seller = this.getSellerByUserId(userId);
-      if (seller && seller.status === 'SUSPENDED') {
-        this.unsuspendSeller(userId, adminId, adminName, 'User account reactivated by admin.');
+    // If user has a suspended seller profile, also lift seller suspension
+    const seller =
+      this.getSellerByUserId(userId) ||
+      (user.phone ? this.getSellers().find((s) => s.phone === user.phone) : undefined);
+    if (seller && seller.status === 'SUSPENDED') {
+      this.unsuspendSeller(seller.user_id, adminId, adminName, 'User account reactivated by admin.');
+    } else if (user.role === 'SELLER' && isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        (supabase.from('seller_profiles') as any)
+          .update({
+            status: 'APPROVED',
+            suspension_reason: null,
+            suspension_type: null,
+            suspension_start: null,
+            suspension_end: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId)
+          .eq('status', 'SUSPENDED')
+          .then(({ error }: any) => {
+            if (error) console.error('Supabase seller unsuspend fallback error:', error);
+          });
       }
     }
 
