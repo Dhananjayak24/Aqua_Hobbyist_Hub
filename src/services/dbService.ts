@@ -770,22 +770,21 @@ class DatabaseService {
         setItem(STORAGE_KEYS.BUYERS, authoritativeBuyers);
       }
 
-      // 8. Sync listings (fetch all including is_deleted so deletions propagate across devices)
+      // 8. Sync listings (Authoritative from Supabase so deletions & edits propagate across devices)
       const { data: remoteListings, error: listErr } = await supabase
         .from('listings')
         .select('*')
         .order('created_at', { ascending: false });
       if (listErr) syncErrors.push(`listings: ${listErr.message}`);
-      else if (remoteListings && remoteListings.length > 0) {
+      else if (Array.isArray(remoteListings) && (remoteListings.length > 0 || syncedUsersAuthoritatively)) {
         const localListings = this.getAllListingsRaw();
-        const mergedListings = [...localListings];
-        remoteListings.forEach((rl: any) => {
+        const authoritativeListings: Listing[] = remoteListings.map((rl: any) => {
           const lId = rl.legacy_id || rl.id;
-          const idx = mergedListings.findIndex(
+          const existing = localListings.find(
             (l) => l.id === lId || l.id === rl.id || (rl.legacy_id && l.id === rl.legacy_id)
           );
-          const normalized: Listing = {
-            ...(idx >= 0 ? mergedListings[idx] : {}),
+          return {
+            ...(existing || {}),
             ...rl,
             id: lId,
             seller_id: rl.seller_id,
@@ -803,30 +802,24 @@ class DatabaseService {
             created_at: rl.created_at || new Date().toISOString(),
             updated_at: rl.updated_at || new Date().toISOString(),
           };
-          if (idx >= 0) {
-            mergedListings[idx] = normalized;
-          } else {
-            mergedListings.unshift(normalized);
-          }
         });
         const finalListings = authoritativeUserIds
-          ? mergedListings.filter((l) => authoritativeUserIds!.has(l.seller_id))
-          : mergedListings;
+          ? authoritativeListings.filter((l) => authoritativeUserIds!.has(l.seller_id))
+          : authoritativeListings;
         setItem(STORAGE_KEYS.LISTINGS, finalListings);
       }
 
-      // 9. Sync purchase requests
+      // 9. Sync purchase requests (Authoritative from Supabase)
       const { data: remoteRequests, error: prErr } = await supabase
         .from('purchase_requests')
         .select('*')
         .order('created_at', { ascending: false });
       if (prErr) syncErrors.push(`purchase_requests: ${prErr.message}`);
-      else if (remoteRequests && remoteRequests.length > 0) {
+      else if (Array.isArray(remoteRequests) && (remoteRequests.length > 0 || syncedUsersAuthoritatively)) {
         const localReqs = this.getPurchaseRequests();
-        const mergedReqs = [...localReqs];
-        remoteRequests.forEach((rr: any) => {
+        const authoritativeReqs: PurchaseRequest[] = remoteRequests.map((rr: any) => {
           const rId = rr.legacy_id || rr.id;
-          const idx = mergedReqs.findIndex((r) => r.id === rId || r.id === rr.id);
+          const existing = localReqs.find((r) => r.id === rId || r.id === rr.id);
           const normalized = {
             ...rr,
             id: rId,
@@ -838,27 +831,21 @@ class DatabaseService {
               rr.discount_at_request != null ? Number(rr.discount_at_request) : undefined,
             timeline: Array.isArray(rr.timeline) ? rr.timeline : [],
           };
-          if (idx >= 0) {
-            mergedReqs[idx] = { ...mergedReqs[idx], ...normalized };
-          } else {
-            mergedReqs.unshift(normalized);
-          }
+          return existing ? { ...existing, ...normalized } : normalized;
         });
-        setItem(STORAGE_KEYS.PURCHASE_REQUESTS, mergedReqs);
+        setItem(STORAGE_KEYS.PURCHASE_REQUESTS, authoritativeReqs);
       }
 
-      // 10. Sync notifications
+      // 10. Sync notifications (Authoritative from Supabase)
       const { data: remoteNotifs, error: notifErr } = await supabase
         .from('notifications')
         .select('*')
         .order('created_at', { ascending: false })
         .limit(200);
       if (notifErr) syncErrors.push(`notifications: ${notifErr.message}`);
-      else if (remoteNotifs && remoteNotifs.length > 0) {
-        const localNotifs = getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
-        const mergedNotifs = [...localNotifs];
-        remoteNotifs.forEach((rn: any) => {
-          const normalized: NotificationItem = {
+      else if (Array.isArray(remoteNotifs) && (remoteNotifs.length > 0 || syncedUsersAuthoritatively)) {
+        const authoritativeNotifs: NotificationItem[] = remoteNotifs
+          .map((rn: any) => ({
             id: rn.id,
             recipient_user_id: rn.recipient_user_id || rn.user_id || 'ADMIN',
             type: rn.type || 'SYSTEM_ALERT',
@@ -869,109 +856,100 @@ class DatabaseService {
             read: rn.read ?? false,
             action_url: rn.action_url || rn.link || undefined,
             created_at: rn.created_at || new Date().toISOString(),
-          };
-          const idx = mergedNotifs.findIndex((n) => n.id === normalized.id);
-          if (idx >= 0) {
-            mergedNotifs[idx] = { ...mergedNotifs[idx], ...normalized };
-          } else {
-            mergedNotifs.unshift(normalized);
-          }
-        });
-        mergedNotifs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-        setItem(STORAGE_KEYS.NOTIFICATIONS, mergedNotifs.slice(0, 500));
+          }))
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        setItem(STORAGE_KEYS.NOTIFICATIONS, authoritativeNotifs.slice(0, 500));
       }
 
-      // 11. Sync reports
-      const { data: remoteReports } = await (supabase.from('reports').select('*').order('created_at', { ascending: false }) as any);
-      if (remoteReports && remoteReports.length > 0) {
-        const localReports = this.getReports();
-        const mergedReports = [...localReports];
-        remoteReports.forEach((rr: any) => {
-          const normalized: Report = {
-            id: rr.id,
-            target_type: rr.target_type || 'LISTING',
-            target_id: rr.target_id || '',
-            target_name: rr.target_name || rr.target_title || 'Marketplace Item',
-            seller_id: rr.seller_id || undefined,
-            seller_name: rr.seller_name || undefined,
-            reporter_id: rr.reporter_id || undefined,
-            reporter_name: rr.reporter_name || undefined,
-            reporter_contact: rr.reporter_contact || rr.reporter_phone || undefined,
-            reason: rr.reason || 'OTHER',
-            description: rr.description || rr.details || '',
-            evidence_images: Array.isArray(rr.evidence_images) ? rr.evidence_images : [],
-            status: rr.status === 'PENDING' ? 'OPEN' : rr.status || 'OPEN',
-            priority: rr.priority || 'LOW',
-            action_taken: rr.action_taken || undefined,
-            admin_internal_notes: rr.admin_internal_notes || rr.admin_notes || undefined,
-            seller_facing_message: rr.seller_facing_message || undefined,
-            resolved_by: rr.resolved_by || undefined,
-            resolved_at: rr.resolved_at || undefined,
-            created_at: rr.created_at || new Date().toISOString(),
-            updated_at: rr.updated_at || rr.created_at || new Date().toISOString(),
-          };
-          const idx = mergedReports.findIndex((r) => r.id === normalized.id);
-          if (idx >= 0) mergedReports[idx] = { ...mergedReports[idx], ...normalized };
-          else mergedReports.unshift(normalized);
-        });
-        setItem(STORAGE_KEYS.REPORTS, mergedReports);
+      // 11. Sync reports (Authoritative from Supabase)
+      const { data: remoteReports, error: repErr } = await (supabase
+        .from('reports')
+        .select('*')
+        .order('created_at', { ascending: false }) as any);
+      if (repErr) syncErrors.push(`reports: ${repErr.message}`);
+      else if (Array.isArray(remoteReports) && (remoteReports.length > 0 || syncedUsersAuthoritatively)) {
+        const authoritativeReports: Report[] = remoteReports.map((rr: any) => ({
+          id: rr.id,
+          target_type: rr.target_type || 'LISTING',
+          target_id: rr.target_id || '',
+          target_name: rr.target_name || rr.target_title || 'Marketplace Item',
+          seller_id: rr.seller_id || undefined,
+          seller_name: rr.seller_name || undefined,
+          reporter_id: rr.reporter_id || undefined,
+          reporter_name: rr.reporter_name || undefined,
+          reporter_contact: rr.reporter_contact || rr.reporter_phone || undefined,
+          reason: rr.reason || 'OTHER',
+          description: rr.description || rr.details || '',
+          evidence_images: Array.isArray(rr.evidence_images) ? rr.evidence_images : [],
+          status: rr.status === 'PENDING' ? 'OPEN' : rr.status || 'OPEN',
+          priority: rr.priority || 'LOW',
+          action_taken: rr.action_taken || undefined,
+          admin_internal_notes: rr.admin_internal_notes || rr.admin_notes || undefined,
+          seller_facing_message: rr.seller_facing_message || undefined,
+          resolved_by: rr.resolved_by || undefined,
+          resolved_at: rr.resolved_at || undefined,
+          created_at: rr.created_at || new Date().toISOString(),
+          updated_at: rr.updated_at || rr.created_at || new Date().toISOString(),
+        }));
+        setItem(STORAGE_KEYS.REPORTS, authoritativeReports);
       }
 
-      // 12. Sync demand requests
-      const { data: remoteDemands } = await (supabase.from('demand_requests').select('*').order('created_at', { ascending: false }) as any);
-      if (remoteDemands && remoteDemands.length > 0) {
-        const localDemands = getItem<DemandRequest[]>(STORAGE_KEYS.DEMAND_REQUESTS, []);
-        const mergedDemands = [...localDemands];
-        remoteDemands.forEach((rd: any) => {
-          const dId = rd.legacy_id || rd.id;
-          const idx = mergedDemands.findIndex((d) => d.id === dId || d.id === rd.id);
-          const normalized = { ...rd, id: dId };
-          if (idx >= 0) mergedDemands[idx] = { ...mergedDemands[idx], ...normalized };
-          else mergedDemands.unshift(normalized);
-        });
-        setItem(STORAGE_KEYS.DEMAND_REQUESTS, mergedDemands);
+      // 12. Sync demand requests (Authoritative from Supabase)
+      const { data: remoteDemands, error: demErr } = await (supabase
+        .from('demand_requests')
+        .select('*')
+        .order('created_at', { ascending: false }) as any);
+      if (demErr) syncErrors.push(`demand_requests: ${demErr.message}`);
+      else if (Array.isArray(remoteDemands) && (remoteDemands.length > 0 || syncedUsersAuthoritatively)) {
+        const authoritativeDemands: DemandRequest[] = remoteDemands.map((rd: any) => ({
+          ...rd,
+          id: rd.legacy_id || rd.id,
+          quantity_wanted: Number(rd.quantity_wanted ?? 1),
+          min_budget: rd.min_budget != null ? Number(rd.min_budget) : undefined,
+          max_budget: rd.max_budget != null ? Number(rd.max_budget) : undefined,
+        }));
+        setItem(STORAGE_KEYS.DEMAND_REQUESTS, authoritativeDemands);
       }
 
-      // 13. Sync availability requests
-      const { data: remoteAvail } = await (supabase.from('availability_requests').select('*').order('created_at', { ascending: false }) as any);
-      if (remoteAvail && remoteAvail.length > 0) {
-        const localAvail = getItem<AvailabilityRequest[]>(STORAGE_KEYS.AVAILABILITY_REQUESTS, []);
-        const mergedAvail = [...localAvail];
-        remoteAvail.forEach((ra: any) => {
-          const aId = ra.legacy_id || ra.id;
-          const idx = mergedAvail.findIndex((a) => a.id === aId || a.id === ra.id);
-          const normalized = { ...ra, id: aId };
-          if (idx >= 0) mergedAvail[idx] = { ...mergedAvail[idx], ...normalized };
-          else mergedAvail.unshift(normalized);
-        });
-        setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, mergedAvail);
+      // 13. Sync availability requests (Authoritative from Supabase)
+      const { data: remoteAvail, error: availErr } = await (supabase
+        .from('availability_requests')
+        .select('*')
+        .order('created_at', { ascending: false }) as any);
+      if (availErr) syncErrors.push(`availability_requests: ${availErr.message}`);
+      else if (Array.isArray(remoteAvail) && (remoteAvail.length > 0 || syncedUsersAuthoritatively)) {
+        const authoritativeAvail: AvailabilityRequest[] = remoteAvail.map((ra: any) => ({
+          ...ra,
+          id: ra.legacy_id || ra.id,
+          quantity_wanted: Number(ra.quantity_wanted ?? 1),
+          max_budget: ra.max_budget != null ? Number(ra.max_budget) : undefined,
+        }));
+        setItem(STORAGE_KEYS.AVAILABILITY_REQUESTS, authoritativeAvail);
       }
 
-      // 14. Sync audit logs
-      const { data: remoteAudits } = await (supabase.from('audit_logs').select('*').order('timestamp', { ascending: false }).limit(200) as any);
-      if (remoteAudits && remoteAudits.length > 0) {
-        const localAudits = this.getAuditLogs();
-        const mergedAudits = [...localAudits];
-        remoteAudits.forEach((ra: any) => {
-          const normalized: AuditLog = {
-            id: ra.id,
-            admin_id: ra.admin_id || ra.actor_id || 'usr_admin_001',
-            admin_name: ra.admin_name || ra.actor_name || 'Admin',
-            action: ra.action,
-            target_type: ra.target_type,
-            target_id: ra.target_id,
-            target_name: ra.target_name || undefined,
-            old_status: ra.old_status || undefined,
-            new_status: ra.new_status || undefined,
-            reason: ra.reason || undefined,
-            timestamp: ra.timestamp || ra.created_at || new Date().toISOString(),
-            created_at: ra.created_at || ra.timestamp || new Date().toISOString(),
-          };
-          const idx = mergedAudits.findIndex((a) => a.id === normalized.id);
-          if (idx >= 0) mergedAudits[idx] = { ...mergedAudits[idx], ...normalized };
-          else mergedAudits.unshift(normalized);
-        });
-        setItem(STORAGE_KEYS.AUDIT_LOGS, mergedAudits.slice(0, 500));
+      // 14. Sync audit logs (Authoritative from Supabase)
+      const { data: remoteAudits, error: auditErr } = await (supabase
+        .from('audit_logs')
+        .select('*')
+        .order('timestamp', { ascending: false })
+        .limit(200) as any);
+      if (auditErr) syncErrors.push(`audit_logs: ${auditErr.message}`);
+      else if (Array.isArray(remoteAudits) && (remoteAudits.length > 0 || syncedUsersAuthoritatively)) {
+        const authoritativeAudits: AuditLog[] = remoteAudits.map((ra: any) => ({
+          id: ra.id,
+          admin_id: ra.admin_id || ra.actor_id || 'usr_admin_001',
+          admin_name: ra.admin_name || ra.actor_name || 'Admin',
+          action: ra.action,
+          target_type: ra.target_type,
+          target_id: ra.target_id,
+          target_name: ra.target_name || undefined,
+          old_status: ra.old_status || undefined,
+          new_status: ra.new_status || undefined,
+          reason: ra.reason || undefined,
+          timestamp: ra.timestamp || ra.created_at || new Date().toISOString(),
+          created_at: ra.created_at || ra.timestamp || new Date().toISOString(),
+        }));
+        setItem(STORAGE_KEYS.AUDIT_LOGS, authoritativeAudits.slice(0, 500));
       }
 
       this.lastSyncedAt = new Date().toISOString();

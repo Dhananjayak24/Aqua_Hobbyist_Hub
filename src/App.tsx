@@ -14,6 +14,7 @@ import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { PrivacyConsentBanner } from './components/common/PrivacyConsentBanner';
+import { AppSyncManager } from './components/common/AppSyncManager';
 import { ScrollToTop } from './components/common/ScrollToTop';
 
 // Public & Marketplace Pages
@@ -757,8 +758,9 @@ const AppLayout: React.FC = () => {
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <MobileNav />}
 
-      {/* Network Offline Status & Privacy Transparency Banners */}
+      {/* Network Offline Status, Cloud Auto-Sync & Privacy Transparency Banners */}
       <NetworkStatusBanner />
+      <AppSyncManager />
       {!isAdminRoute && <PrivacyConsentBanner />}
     </div>
   );
