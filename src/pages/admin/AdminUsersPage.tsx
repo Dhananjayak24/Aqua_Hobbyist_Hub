@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { dbService } from '../../services/dbService';
+import { realtimeService } from '../../services/realtimeService';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -8,6 +9,7 @@ import {
   Search,
   CheckCircle2,
   ShieldAlert,
+  Trash2,
 } from 'lucide-react';
 
 export const AdminUsersPage: React.FC = () => {
@@ -19,8 +21,9 @@ export const AdminUsersPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [modalUser, setModalUser] = useState<User | null>(null);
-  const [modalAction, setModalAction] = useState<'SUSPEND' | 'BAN' | null>(null);
+  const [modalAction, setModalAction] = useState<'SUSPEND' | 'BAN' | 'DELETE' | null>(null);
   const [actionReason, setActionReason] = useState<string>('');
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   const loadUsers = () => {
     setUsers(dbService.getUsers());
@@ -30,7 +33,15 @@ export const AdminUsersPage: React.FC = () => {
     loadUsers();
     const unsub = dbService.subscribe(loadUsers);
     dbService.syncWithSupabase().then(loadUsers).catch(() => {});
-    return unsub;
+
+    const unsubRealtime = realtimeService.subscribeToUsers(() => {
+      dbService.syncWithSupabase().then(loadUsers).catch(() => {});
+    });
+
+    return () => {
+      unsub();
+      unsubRealtime();
+    };
   }, []);
 
   const filteredUsers = users.filter((u) => {
@@ -43,7 +54,7 @@ export const AdminUsersPage: React.FC = () => {
     return matchRole && matchQuery;
   });
 
-  const handleOpenAction = (targetUser: User, action: 'SUSPEND' | 'BAN') => {
+  const handleOpenAction = (targetUser: User, action: 'SUSPEND' | 'BAN' | 'DELETE') => {
     setModalUser(targetUser);
     setModalAction(action);
     setActionReason('');
@@ -62,7 +73,7 @@ export const AdminUsersPage: React.FC = () => {
     }
   };
 
-  const handleConfirmModal = () => {
+  const handleConfirmModal = async () => {
     if (!modalUser || !currentAdmin || !actionReason.trim()) {
       showToast({
         type: 'error',
@@ -85,6 +96,30 @@ export const AdminUsersPage: React.FC = () => {
         type: 'error',
         title: 'Account Banned',
         message: `${modalUser.name} has been permanently banned.`,
+      });
+    } else if (modalAction === 'DELETE') {
+      setIsProcessing(true);
+      const res = await dbService.deleteUserAsync(
+        modalUser.id,
+        currentAdmin.id,
+        currentAdmin.name,
+        actionReason.trim()
+      );
+      setIsProcessing(false);
+
+      if (!res.success) {
+        showToast({
+          type: 'error',
+          title: 'Delete Failed',
+          message: res.error || 'Could not delete user account from cloud database.',
+        });
+        return;
+      }
+
+      showToast({
+        type: 'success',
+        title: 'Account Deleted',
+        message: `${modalUser.name} and all linked profile/listing records have been permanently deleted.`,
       });
     }
 
@@ -242,6 +277,16 @@ export const AdminUsersPage: React.FC = () => {
                               Ban
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAction(u, 'DELETE')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-300 border border-red-500/40 font-semibold"
+                            title="Permanently delete user account"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Delete</span>
+                          </button>
                         </>
                       )}
                     </td>
@@ -254,16 +299,34 @@ export const AdminUsersPage: React.FC = () => {
 
       </main>
 
-      {/* Confirmation Modal for Suspend / Ban */}
+      {/* Confirmation Modal for Suspend / Ban / Delete */}
       {modalUser && modalAction && (
         <div className="fixed inset-0 z-50 bg-ocean-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full glass-panel-glow border-rose-500/50 p-6 rounded-3xl space-y-4 animate-in fade-in zoom-in-95">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-rose-400" />
+              {modalAction === 'DELETE' ? (
+                <Trash2 className="w-5 h-5 text-red-400" />
+              ) : (
+                <ShieldAlert className="w-5 h-5 text-rose-400" />
+              )}
               <span>
-                {modalAction === 'SUSPEND' ? 'Suspend Account' : 'Permanently Ban Account'}: {modalUser.name}
+                {modalAction === 'SUSPEND'
+                  ? 'Suspend Account'
+                  : modalAction === 'BAN'
+                  ? 'Permanently Ban Account'
+                  : 'Permanently Delete Account'}
+                : {modalUser.name}
               </span>
             </h3>
+
+            {modalAction === 'DELETE' && (
+              <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 space-y-1">
+                <p className="font-bold text-red-300">This action cannot be undone.</p>
+                <p>
+                  Deleting <strong>{modalUser.name}</strong> ({modalUser.role}, +91 {modalUser.phone}) will permanently remove their account, seller/buyer profile, listings, cart, wishlist, and notifications from Supabase and all connected browsers.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2 text-xs">
               <label className="block font-semibold text-slate-300">
@@ -271,7 +334,11 @@ export const AdminUsersPage: React.FC = () => {
               </label>
               <textarea
                 rows={3}
-                placeholder="e.g. Abusive reports, fraudulent listings, or violation of community guidelines."
+                placeholder={
+                  modalAction === 'DELETE'
+                    ? 'e.g. User requested account removal, duplicate test account, or spam registration.'
+                    : 'e.g. Abusive reports, fraudulent listings, or violation of community guidelines.'
+                }
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 className="w-full p-2.5 rounded-xl glass-input text-xs"
@@ -281,21 +348,27 @@ export const AdminUsersPage: React.FC = () => {
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-ocean-800">
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={() => {
                   setModalUser(null);
                   setModalAction(null);
                   setActionReason('');
                 }}
-                className="px-4 py-2 rounded-xl bg-ocean-900 text-slate-300 text-xs font-semibold hover:bg-ocean-800"
+                className="px-4 py-2 rounded-xl bg-ocean-900 text-slate-300 text-xs font-semibold hover:bg-ocean-800 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={handleConfirmModal}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-glow-rose"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-glow-rose disabled:opacity-50"
               >
-                Confirm {modalAction}
+                {isProcessing
+                  ? 'Deleting...'
+                  : modalAction === 'DELETE'
+                  ? 'Permanently Delete'
+                  : `Confirm ${modalAction}`}
               </button>
             </div>
           </div>

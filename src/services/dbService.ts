@@ -647,15 +647,16 @@ class DatabaseService {
         setItem(STORAGE_KEYS.VARIETIES, remoteVarieties);
       }
 
-      // 5. Sync users (Multi-Device Shared Accounts)
+      // 5. Sync users (Authoritative from Supabase so deletions prune stale localStorage cache)
       const { data: remoteUsers, error: userErr } = await supabase.from('users').select('*');
+      let syncedUsersAuthoritatively = false;
+      let authoritativeUserIds: Set<string> | null = null;
       if (userErr) syncErrors.push(`users: ${userErr.message}`);
-      else if (remoteUsers && remoteUsers.length > 0) {
+      else if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
         const localUsers = this.getUsers();
-        const mergedUsers = [...localUsers];
-        remoteUsers.forEach((ru: any) => {
+        const authoritativeUsers: User[] = remoteUsers.map((ru: any) => {
           const uId = ru.legacy_id || ru.id;
-          const idx = mergedUsers.findIndex(
+          const existing = localUsers.find(
             (u) =>
               u.id === uId ||
               u.id === ru.id ||
@@ -676,24 +677,27 @@ class DatabaseService {
             updated_at: ru.updated_at,
             last_login_at: ru.last_login_at,
           };
-          if (idx >= 0) {
-            mergedUsers[idx] = { ...mergedUsers[idx], ...normalized };
-          } else {
-            mergedUsers.push(normalized);
-          }
+          return existing ? { ...existing, ...normalized } : normalized;
         });
-        setItem(STORAGE_KEYS.USERS, mergedUsers);
+
+        // Guarantee admin record remains available as a safety fallback
+        if (!authoritativeUsers.some((u) => u.role === 'ADMIN')) {
+          authoritativeUsers.unshift(SEED_ADMIN_USER);
+        }
+
+        setItem(STORAGE_KEYS.USERS, authoritativeUsers);
+        syncedUsersAuthoritatively = true;
+        authoritativeUserIds = new Set(authoritativeUsers.map((u) => u.id));
       }
 
-      // 6. Sync seller profiles (Multi-Device Approvals & Registrations)
+      // 6. Sync seller profiles (Authoritative when Supabase users synced so deleted sellers prune cleanly)
       const { data: remoteSellers, error: sellerErr } = await supabase.from('seller_profiles').select('*');
       if (sellerErr) syncErrors.push(`seller_profiles: ${sellerErr.message}`);
-      else if (remoteSellers && remoteSellers.length > 0) {
+      else if (Array.isArray(remoteSellers) && (remoteSellers.length > 0 || syncedUsersAuthoritatively)) {
         const localSellers = this.getSellers();
-        const mergedSellers = [...localSellers];
-        remoteSellers.forEach((rs: any) => {
+        const authoritativeSellers: SellerProfile[] = remoteSellers.map((rs: any) => {
           const sId = rs.user_id || rs.legacy_id || rs.id;
-          const idx = mergedSellers.findIndex((s) => s.user_id === sId || (rs.phone && s.phone === rs.phone));
+          const existing = localSellers.find((s) => s.user_id === sId || (rs.phone && s.phone === rs.phone));
           const normalized: SellerProfile = {
             user_id: sId,
             business_name: rs.business_name,
@@ -737,23 +741,18 @@ class DatabaseService {
           };
           (normalized as any).rating_avg = rs.rating_avg || 5.0;
           (normalized as any).review_count = rs.review_count || 0;
-          if (idx >= 0) {
-            mergedSellers[idx] = { ...mergedSellers[idx], ...normalized };
-          } else {
-            mergedSellers.unshift(normalized);
-          }
+          return existing ? { ...existing, ...normalized } : normalized;
         });
-        setItem(STORAGE_KEYS.SELLERS, mergedSellers);
+        setItem(STORAGE_KEYS.SELLERS, authoritativeSellers);
       }
 
-      // 7. Sync buyer profiles
+      // 7. Sync buyer profiles (Authoritative when Supabase users synced so deleted buyers prune cleanly)
       const { data: remoteBuyers, error: buyerErr } = await supabase.from('buyer_profiles').select('*');
       if (buyerErr) syncErrors.push(`buyer_profiles: ${buyerErr.message}`);
-      else if (remoteBuyers && remoteBuyers.length > 0) {
+      else if (Array.isArray(remoteBuyers) && (remoteBuyers.length > 0 || syncedUsersAuthoritatively)) {
         const localBuyers = this.getBuyers();
-        const mergedBuyers = [...localBuyers];
-        remoteBuyers.forEach((rb: any) => {
-          const idx = mergedBuyers.findIndex((b) => b.user_id === rb.user_id);
+        const authoritativeBuyers: BuyerProfile[] = remoteBuyers.map((rb: any) => {
+          const existing = localBuyers.find((b) => b.user_id === rb.user_id);
           const normalized: BuyerProfile = {
             user_id: rb.user_id,
             location_id: rb.location_id || undefined,
@@ -766,13 +765,9 @@ class DatabaseService {
             created_at: rb.created_at,
             updated_at: rb.updated_at,
           };
-          if (idx >= 0) {
-            mergedBuyers[idx] = { ...mergedBuyers[idx], ...normalized };
-          } else {
-            mergedBuyers.push(normalized);
-          }
+          return existing ? { ...existing, ...normalized } : normalized;
         });
-        setItem(STORAGE_KEYS.BUYERS, mergedBuyers);
+        setItem(STORAGE_KEYS.BUYERS, authoritativeBuyers);
       }
 
       // 8. Sync listings (fetch all including is_deleted so deletions propagate across devices)
@@ -814,7 +809,10 @@ class DatabaseService {
             mergedListings.unshift(normalized);
           }
         });
-        setItem(STORAGE_KEYS.LISTINGS, mergedListings);
+        const finalListings = authoritativeUserIds
+          ? mergedListings.filter((l) => authoritativeUserIds!.has(l.seller_id))
+          : mergedListings;
+        setItem(STORAGE_KEYS.LISTINGS, finalListings);
       }
 
       // 9. Sync purchase requests
@@ -1185,6 +1183,115 @@ class DatabaseService {
     });
 
     return true;
+  }
+
+  public async deleteUserAsync(
+    userId: string,
+    adminId: string,
+    adminName: string,
+    reason: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const users = this.getUsers();
+    const user = users.find((u) => u.id === userId);
+    if (!user) return { success: false, error: 'User not found.' };
+    if (user.role === 'ADMIN' || user.id === adminId) {
+      return { success: false, error: 'Admin accounts cannot be deleted.' };
+    }
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (!supabase) return { success: false, error: 'Supabase client unavailable.' };
+
+      const cleanupErrors: string[] = [];
+
+      // Delete linked records first
+      const cleanupOps = [
+        (supabase.from('seller_profiles') as any).delete().or(`user_id.eq.${userId},id.eq.${userId},legacy_id.eq.${userId}`),
+        (supabase.from('buyer_profiles') as any).delete().eq('user_id', userId),
+        (supabase.from('listings') as any).delete().eq('seller_id', userId),
+        (supabase.from('wishlists') as any).delete().eq('user_id', userId),
+        (supabase.from('carts') as any).delete().eq('user_id', userId),
+        (supabase.from('notifications') as any).delete().or(`recipient_user_id.eq.${userId},user_id.eq.${userId}`),
+        (supabase.from('promotions') as any).delete().eq('seller_id', userId),
+      ];
+
+      const cleanupResults = await Promise.all(cleanupOps);
+      cleanupResults.forEach((res: any) => {
+        if (res?.error) cleanupErrors.push(res.error.message);
+      });
+
+      // Delete user account row authoritatively
+      const { error: userDelErr } = await (supabase.from('users') as any)
+        .delete()
+        .or(`id.eq.${userId},legacy_id.eq.${userId}`);
+
+      if (userDelErr) {
+        console.error('Supabase user delete error:', userDelErr);
+        return { success: false, error: userDelErr.message };
+      }
+
+      if (cleanupErrors.length > 0) {
+        console.warn('Partial linked record cleanup warnings during user deletion:', cleanupErrors);
+      }
+    }
+
+    // Remove user and linked records from local cache
+    setItem(
+      STORAGE_KEYS.USERS,
+      this.getUsers().filter((u) => u.id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.SELLERS,
+      this.getSellers().filter((s) => s.user_id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.BUYERS,
+      this.getBuyers().filter((b) => b.user_id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.LISTINGS,
+      this.getAllListingsRaw().filter((l) => l.seller_id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.WISHLIST,
+      getItem<WishlistItem[]>(STORAGE_KEYS.WISHLIST, []).filter((w) => w.user_id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.CART,
+      getItem<CartItem[]>(STORAGE_KEYS.CART, []).filter((c) => c.user_id !== userId)
+    );
+    setItem(
+      STORAGE_KEYS.NOTIFICATIONS,
+      getItem<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []).filter(
+        (n) => n.recipient_user_id !== userId
+      )
+    );
+    setItem(
+      STORAGE_KEYS.PROMOTIONS,
+      getItem<PromotionRecord[]>(STORAGE_KEYS.PROMOTIONS, []).filter((p) => p.seller_id !== userId)
+    );
+    try {
+      localStorage.removeItem(`ahh_pwd_${userId}`);
+    } catch {
+      // ignore storage access issues
+    }
+
+    this.addAuditLog({
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      admin_id: adminId,
+      admin_name: adminName,
+      action: 'USER_DELETED',
+      target_type: 'USER',
+      target_id: userId,
+      target_name: `${user.name} (${user.phone})`,
+      old_status: user.status,
+      new_status: 'DELETED',
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+
+    this.emitChange();
+    return { success: true };
   }
 
   // ================= BUYERS =================

@@ -101,12 +101,23 @@ class AuthService {
   public getCurrentUser(): User | null {
     const session = this.getSession();
     if (!session) return null;
-    // Always refresh user status from DB to reflect any live approvals/bans
+    // Always refresh user status from DB to reflect any live approvals/bans/deletions
     const freshUser = dbService.getUserById(session.user.id);
     if (freshUser) {
       session.user = freshUser;
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       return freshUser;
+    }
+    // If Supabase has synced and this non-admin account was deleted, clear the stale local session
+    if (
+      isSupabaseConfigured() &&
+      dbService.getSyncStatus().lastSyncedAt &&
+      session.user.role !== 'ADMIN'
+    ) {
+      this.currentSession = null;
+      localStorage.removeItem(SESSION_KEY);
+      analyticsService.setAuthenticatedUser(undefined);
+      return null;
     }
     return session.user;
   }

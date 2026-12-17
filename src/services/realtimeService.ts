@@ -421,6 +421,45 @@ class RealtimeService {
       return () => {};
     }
   }
+
+  /**
+   * Subscribes to user account inserts, status changes, and deletions for Admin Users directory.
+   */
+  public subscribeToUsers(
+    onUserChange: (user: any, eventType?: string) => void
+  ): UnsubscribeFn {
+    if (!isSupabaseConfigured()) return () => {};
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return () => {};
+
+    try {
+      const channelName = `realtime-admin-users-${Date.now()}`;
+      const channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'users',
+          },
+          (payload: any) => {
+            const row = payload.new || payload.old;
+            if (!row) return;
+            onUserChange(row, payload.eventType);
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } catch (err) {
+      console.warn('Realtime users subscription notice:', err);
+      return () => {};
+    }
+  }
 }
 
 export const realtimeService = new RealtimeService();
