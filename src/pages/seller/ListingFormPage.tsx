@@ -16,6 +16,7 @@ import {
   Save,
   Upload,
   Loader2,
+  Layers,
 } from 'lucide-react';
 
 export const ListingFormPage: React.FC = () => {
@@ -375,7 +376,7 @@ export const ListingFormPage: React.FC = () => {
       <div className="max-w-4xl mx-auto space-y-6">
         
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-ocean-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ocean-800">
           <div className="flex items-center gap-3">
             <Link
               to="/seller/listings"
@@ -392,6 +393,16 @@ export const ListingFormPage: React.FC = () => {
               </p>
             </div>
           </div>
+
+          {!isEditing && (
+            <Link
+              to="/seller/listings/bulk"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-aqua-950/90 hover:bg-aqua-900 border border-aqua-500/40 text-cyanGlow text-xs font-bold whitespace-nowrap"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Multiple items? Quick Bulk Add →</span>
+            </Link>
+          )}
         </div>
 
         {/* Admin Changes Requested / Rejection Banner */}

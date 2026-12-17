@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Package,
   RefreshCw,
+  Layers,
+  Copy,
 } from 'lucide-react';
 
 export const SellerListingsPage: React.FC = () => {
@@ -130,6 +132,37 @@ export const SellerListingsPage: React.FC = () => {
     });
   };
 
+  const handleDuplicate = async (listingId: string) => {
+    const source = rawListings.find((l) => l.id === listingId);
+    if (!source || !user) return;
+    const now = new Date().toISOString();
+    const cloned = {
+      ...source,
+      id: `lst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      title: `${source.title} (Copy)`,
+      status: 'DRAFT' as const,
+      views_count: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    const res = await dbService.saveListingAsync(cloned);
+    if (res.success) {
+      setRefreshKey((k) => k + 1);
+      handleTabChange('DRAFT');
+      showToast({
+        type: 'success',
+        title: 'Listing Duplicated',
+        message: 'Saved a copy in Drafts. Tap Edit to adjust title, price, or photo.',
+      });
+    } else {
+      showToast({
+        type: 'error',
+        title: 'Duplicate Failed',
+        message: res.error || 'Could not duplicate listing.',
+      });
+    }
+  };
+
   const handleDelete = (listingId: string) => {
     if (window.confirm('Are you sure you want to remove this listing?')) {
       dbService.deleteListing(listingId);
@@ -161,21 +194,28 @@ export const SellerListingsPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
             {isSupabaseConfigured() && (
               <button
                 type="button"
                 onClick={syncFromCloud}
                 disabled={isSyncing}
-                className="px-3.5 py-3 rounded-2xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                className="px-3.5 py-2.5 sm:py-3 rounded-2xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-slate-200 hover:text-cyanGlow text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyanGlow' : ''}`} />
                 <span>{isSyncing ? 'Syncing...' : 'Sync'}</span>
               </button>
             )}
             <Link
+              to="/seller/listings/bulk"
+              className="px-4 py-2.5 sm:py-3 rounded-2xl bg-aqua-950/90 hover:bg-aqua-900 border border-aqua-500/50 text-cyanGlow font-bold text-xs flex items-center gap-1.5 transition-all flex-shrink-0"
+            >
+              <Layers className="w-4 h-4" />
+              <span>Quick Bulk Add</span>
+            </Link>
+            <Link
               to="/seller/listings/new"
-              className="px-5 py-3 rounded-2xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-2 transition-all flex-shrink-0"
+              className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-gradient-to-r from-aqua-500 to-cyanGlow hover:from-aqua-400 hover:to-cyan-300 text-ocean-950 font-bold text-xs shadow-glow-cyan flex items-center gap-2 transition-all flex-shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Create New Listing</span>
@@ -355,6 +395,14 @@ export const SellerListingsPage: React.FC = () => {
                           </Link>
                           <button
                             type="button"
+                            onClick={() => handleDuplicate(item.id)}
+                            className="p-1.5 rounded-lg bg-ocean-900 hover:bg-aqua-950 text-slate-300 hover:text-cyanGlow border border-ocean-700"
+                            title="Duplicate as Draft"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleDelete(item.id)}
                             className="p-1.5 rounded-lg bg-ocean-900 hover:bg-rose-950 text-slate-400 hover:text-rose-400 border border-ocean-700"
                             title="Delete"
@@ -376,7 +424,14 @@ export const SellerListingsPage: React.FC = () => {
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
               You do not have any listings matching this status filter.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                to="/seller/listings/bulk"
+                className="px-4 py-2.5 rounded-xl bg-aqua-950 text-cyanGlow border border-aqua-500/40 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Quick Bulk Add</span>
+              </Link>
               <Link
                 to="/seller/listings/new"
                 className="px-5 py-2.5 rounded-xl bg-aqua-500 text-ocean-950 text-xs font-bold shadow-glow-cyan"

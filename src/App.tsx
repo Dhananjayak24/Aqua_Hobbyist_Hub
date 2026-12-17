@@ -43,6 +43,7 @@ import { SellerDashboardPage } from './pages/seller/SellerDashboardPage';
 import { SellerProfilePage } from './pages/seller/SellerProfilePage';
 import { SellerListingsPage } from './pages/seller/SellerListingsPage';
 import { ListingFormPage } from './pages/seller/ListingFormPage';
+import { SellerBulkListingPage } from './pages/seller/SellerBulkListingPage';
 import { SellerInventoryPage } from './pages/seller/SellerInventoryPage';
 import { SellerRequestsPage } from './pages/seller/SellerRequestsPage';
 import { SellerRequestDetailPage } from './pages/seller/SellerRequestDetailPage';
@@ -211,6 +212,14 @@ const AppLayout: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
                 <ListingFormPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/seller/listings/bulk"
+            element={
+              <ProtectedRoute allowedRoles={['SELLER', 'ADMIN']}>
+                <SellerBulkListingPage />
               </ProtectedRoute>
             }
           />

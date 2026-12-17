@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Flame,
   HelpCircle,
+  Layers,
 } from 'lucide-react';
 
 import { realtimeService } from '../../services/realtimeService';
@@ -118,23 +119,33 @@ export const SellerDashboardPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Link
               to="/seller/profile"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700 text-slate-200 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-ocean-850 hover:bg-ocean-800 border border-ocean-700 text-slate-200 text-xs font-semibold transition-colors"
             >
               <User className="w-4 h-4" />
               <span>Edit Farm Profile</span>
             </Link>
 
             {status !== 'SUSPENDED' && (
-              <Link
-                to="/seller/listings/new"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 hover:from-emerald-400 hover:to-aqua-400 text-ocean-950 text-xs font-bold transition-all shadow-glow-emerald"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>Add New Listing</span>
-              </Link>
+              <>
+                <Link
+                  to="/seller/listings/bulk"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-aqua-950/90 hover:bg-aqua-900 border border-aqua-500/50 text-cyanGlow text-xs font-bold transition-all shadow-md"
+                >
+                  <Layers className="w-4 h-4" />
+                  <span>Quick Bulk Add</span>
+                </Link>
+
+                <Link
+                  to="/seller/listings/new"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-aqua-500 hover:from-emerald-400 hover:to-aqua-400 text-ocean-950 text-xs font-bold transition-all shadow-glow-emerald"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Add New Listing</span>
+                </Link>
+              </>
             )}
           </div>
         </div>
