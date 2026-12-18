@@ -573,6 +573,9 @@ export const SellerBulkListingPage: React.FC = () => {
               <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
                 Tap a photo, type title &amp; price, duplicate similar items, and submit everything in one go.
               </p>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                📷 Photos: JPG, PNG, WebP, AVIF, or iOS HEIC up to 20 MB raw (auto-compressed to WebP).
+              </p>
             </div>
           </div>
 
@@ -776,7 +779,7 @@ export const SellerBulkListingPage: React.FC = () => {
                       </div>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,image/*"
                         disabled={isSubmitting || row.isUploadingImage}
                         onChange={(e) => {
                           handleRowPhotoUpload(row.rowId, e.target.files?.[0]);

@@ -7,61 +7,174 @@ export interface UploadResult {
   error?: string;
 }
 
-export class StorageService {
-  private static MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-  private static ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+interface CompressedImageResult {
+  blob: Blob;
+  contentType: string;
+  ext: string;
+  decoded: boolean;
+}
 
-  // Client-side WebP conversion and compression
-  public static async compressImageToWebP(file: File, maxDimension: number = 1600, quality: number = 0.85): Promise<Blob> {
+export class StorageService {
+  public static readonly MAX_RAW_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB raw phone camera input
+  public static readonly MAX_COMPRESSED_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB uploaded ceiling
+  private static readonly ALLOWED_TYPES = [
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/avif',
+    'image/heic',
+    'image/heif',
+  ];
+  private static readonly ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif'];
+
+  private static isHeicFile(file: File): boolean {
+    const type = (file.type || '').toLowerCase();
+    const name = (file.name || '').toLowerCase();
+    return (
+      type === 'image/heic' ||
+      type === 'image/heif' ||
+      name.endsWith('.heic') ||
+      name.endsWith('.heif')
+    );
+  }
+
+  private static isSupportedImage(file: File): boolean {
+    const type = (file.type || '').toLowerCase();
+    if (type && this.ALLOWED_TYPES.includes(type)) return true;
+    const name = (file.name || '').toLowerCase();
+    return this.ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext));
+  }
+
+  // Client-side resize + WebP compression using object URLs (memory-safe for 15-20MB phone photos)
+  private static async compressImageInternal(
+    file: File,
+    maxDimension: number = 1600,
+    quality: number = 0.82
+  ): Promise<CompressedImageResult> {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return file;
+      return {
+        blob: file,
+        contentType: file.type || 'image/jpeg',
+        ext: 'jpg',
+        decoded: false,
+      };
     }
 
     return new Promise((resolve) => {
       const img = new Image();
-      const reader = new FileReader();
+      const objectUrl = URL.createObjectURL(file);
 
-      reader.onload = (e) => {
-        img.src = e.target?.result as string;
+      const cleanup = () => {
+        URL.revokeObjectURL(objectUrl);
       };
 
       img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
+        try {
+          let { width, height } = img;
+          if (width > maxDimension || height > maxDimension) {
+            if (width > height) {
+              height = Math.round((height * maxDimension) / width);
+              width = maxDimension;
+            } else {
+              width = Math.round((width * maxDimension) / height);
+              height = maxDimension;
+            }
           }
-        }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(file);
-          return;
-        }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            cleanup();
+            resolve({
+              blob: file,
+              contentType: file.type || 'image/jpeg',
+              ext: 'jpg',
+              decoded: false,
+            });
+            return;
+          }
 
-        ctx.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => {
-            resolve(blob || file);
-          },
-          'image/webp',
-          quality
-        );
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          canvas.toBlob(
+            (webpBlob) => {
+              if (webpBlob && webpBlob.type === 'image/webp') {
+                cleanup();
+                resolve({
+                  blob: webpBlob,
+                  contentType: 'image/webp',
+                  ext: 'webp',
+                  decoded: true,
+                });
+                return;
+              }
+
+              // Fallback to JPEG if browser cannot encode WebP
+              canvas.toBlob(
+                (jpegBlob) => {
+                  cleanup();
+                  if (jpegBlob) {
+                    resolve({
+                      blob: jpegBlob,
+                      contentType: 'image/jpeg',
+                      ext: 'jpg',
+                      decoded: true,
+                    });
+                  } else {
+                    resolve({
+                      blob: file,
+                      contentType: file.type || 'image/jpeg',
+                      ext: 'jpg',
+                      decoded: false,
+                    });
+                  }
+                },
+                'image/jpeg',
+                quality
+              );
+            },
+            'image/webp',
+            quality
+          );
+        } catch {
+          cleanup();
+          resolve({
+            blob: file,
+            contentType: file.type || 'image/jpeg',
+            ext: 'jpg',
+            decoded: false,
+          });
+        }
       };
 
-      img.onerror = () => resolve(file);
-      reader.readAsDataURL(file);
+      img.onerror = () => {
+        cleanup();
+        resolve({
+          blob: file,
+          contentType: file.type || 'image/jpeg',
+          ext: 'jpg',
+          decoded: false,
+        });
+      };
+
+      img.src = objectUrl;
     });
   }
 
-  // Upload image to Supabase Storage bucket or local fallback
+  // Public helper kept for backward compatibility
+  public static async compressImageToWebP(
+    file: File,
+    maxDimension: number = 1600,
+    quality: number = 0.82
+  ): Promise<Blob> {
+    const res = await this.compressImageInternal(file, maxDimension, quality);
+    return res.blob;
+  }
+
+  // Upload image to Supabase Storage bucket or compressed local fallback
   public static async uploadImage(
     file: File,
     options: {
@@ -70,17 +183,40 @@ export class StorageService {
       listingId?: string;
     } = {}
   ): Promise<UploadResult> {
-    if (!this.ALLOWED_TYPES.includes(file.type)) {
+    if (!this.isSupportedImage(file)) {
       return {
         success: false,
-        error: 'Invalid file format. Please upload JPG, PNG, or WebP image.',
+        error: 'Unsupported format. Please upload JPG, PNG, WebP, AVIF, or HEIC (iOS) image.',
       };
     }
 
-    if (file.size > this.MAX_FILE_SIZE_BYTES) {
+    if (file.size > this.MAX_RAW_FILE_SIZE_BYTES) {
       return {
         success: false,
-        error: 'Image is too large. Maximum allowed size is 5MB.',
+        error: 'Photo is larger than 20 MB. Please select a smaller image.',
+      };
+    }
+
+    // Compress first so high-res phone camera shots (6-20 MB) shrink cleanly before upload
+    let compressed = await this.compressImageInternal(file, 1600, 0.82);
+
+    if (this.isHeicFile(file) && !compressed.decoded) {
+      return {
+        success: false,
+        error:
+          'This HEIC photo could not be converted in this browser. Please upload a JPG/PNG photo or set phone camera format to Most Compatible.',
+      };
+    }
+
+    // Second pass at slightly tighter dimensions/quality if still over 5 MB
+    if (compressed.blob.size > this.MAX_COMPRESSED_SIZE_BYTES) {
+      compressed = await this.compressImageInternal(file, 1200, 0.7);
+    }
+
+    if (compressed.blob.size > this.MAX_COMPRESSED_SIZE_BYTES) {
+      return {
+        success: false,
+        error: 'Compressed image still exceeds 5 MB. Please crop or pick a smaller photo.',
       };
     }
 
@@ -90,16 +226,15 @@ export class StorageService {
     // If Supabase is configured, upload directly to Supabase Object Storage
     if (isSupabaseConfigured() && supabase) {
       try {
-        const compressedBlob = await this.compressImageToWebP(file);
         const sellerPath = options.sellerId || 'common';
         const listingPath = options.listingId || 'general';
         const randomId = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-        const filePath = `listings/${sellerPath}/${listingPath}/${randomId}.webp`;
+        const filePath = `listings/${sellerPath}/${listingPath}/${randomId}.${compressed.ext}`;
 
         const { error: uploadError } = await supabase.storage
           .from(bucketName)
-          .upload(filePath, compressedBlob, {
-            contentType: 'image/webp',
+          .upload(filePath, compressed.blob, {
+            contentType: compressed.contentType,
             upsert: false,
           });
 
@@ -123,7 +258,7 @@ export class StorageService {
       }
     }
 
-    // Graceful fallback for Local / Offline development simulation
+    // Graceful fallback for Local / Offline development simulation (uses already-compressed blob)
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -138,7 +273,7 @@ export class StorageService {
           error: 'Failed to process the image. Please try again.',
         });
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(compressed.blob);
     });
   }
 }
