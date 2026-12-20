@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dbService } from '../../services/dbService';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { SELLER_TYPE_LABELS } from '../../types/seller';
@@ -16,6 +17,12 @@ import {
   Flame,
   HelpCircle,
   Layers,
+  Share2,
+  Copy,
+  Check,
+  MessageCircle,
+  X,
+  Sparkles,
 } from 'lucide-react';
 
 import { realtimeService } from '../../services/realtimeService';
@@ -23,9 +30,12 @@ import { isSupabaseConfigured } from '../../lib/supabase';
 
 export const SellerDashboardPage: React.FC = () => {
   const { user, sellerProfile, refreshProfiles } = useAuth();
+  const { showToast } = useToast();
 
   const [sellerListings, setSellerListings] = useState<Listing[]>([]);
   const [, setSyncTick] = useState<number>(0);
+  const [isBrochureModalOpen, setIsBrochureModalOpen] = useState<boolean>(false);
+  const [copiedBrochureLink, setCopiedBrochureLink] = useState<boolean>(false);
 
   const userId = user?.id;
 
@@ -97,6 +107,38 @@ export const SellerDashboardPage: React.FC = () => {
     rejectedListings.length +
     suspendedListings.length;
 
+  const brochurePath = user ? `/brochure/${user.id}` : '/brochure';
+  const brochureUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}${brochurePath}` : brochurePath;
+
+  const handleCopyBrochureLink = async () => {
+    try {
+      await navigator.clipboard.writeText(brochureUrl);
+      setCopiedBrochureLink(true);
+      showToast({
+        type: 'success',
+        title: 'Brochure Link Copied!',
+        message: 'Share this link with customers on WhatsApp, Instagram, or SMS.',
+      });
+      setTimeout(() => setCopiedBrochureLink(false), 2500);
+    } catch {
+      showToast({
+        type: 'info',
+        title: 'Copy Brochure Link',
+        message: brochureUrl,
+      });
+    }
+  };
+
+  const handleShareBrochureWhatsApp = () => {
+    const shopName = currentSeller?.business_name || user?.name || 'Our Aquarium Shop';
+    const loc = currentSeller ? `${currentSeller.locality}, ${currentSeller.taluk}` : 'Coastal Karnataka';
+    const message = encodeURIComponent(
+      `🐠 *${shopName}* (${loc})\nBrowse our live ornamental fish & aquarium stock brochure with latest prices (${approvedListings.length} live items):\n${brochureUrl}\n\n_Powered by Aqua Hobbyists Hub_`
+    );
+    window.open(`https://wa.me/?text=${message}`, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="min-h-screen bg-ocean-950 text-slate-100 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-8">
@@ -130,6 +172,15 @@ export const SellerDashboardPage: React.FC = () => {
 
             {status !== 'SUSPENDED' && (
               <>
+                <button
+                  type="button"
+                  onClick={() => setIsBrochureModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition-all shadow-md"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Share Brochure</span>
+                </button>
+
                 <Link
                   to="/seller/listings/bulk"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-aqua-950/90 hover:bg-aqua-900 border border-aqua-500/50 text-cyanGlow text-xs font-bold transition-all shadow-md"
@@ -567,6 +618,109 @@ export const SellerDashboardPage: React.FC = () => {
         )}
 
       </div>
+
+      {/* Share Digital Brochure Modal */}
+      {isBrochureModalOpen && (
+        <div className="fixed inset-0 z-50 bg-ocean-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <div className="max-w-md w-full rounded-3xl glass-panel-glow border border-aqua-500/40 bg-ocean-900 p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-ocean-800">
+              <div>
+                <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-emerald-300 bg-emerald-950/90 px-2.5 py-0.5 rounded-full border border-emerald-500/40">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Free Digital Stock Brochure</span>
+                </span>
+                <h3 className="text-lg font-extrabold text-white font-heading mt-1.5">
+                  Share Your Live Catalog Link
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Send this link to customers — it always shows your latest approved items, photos, and prices automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBrochureModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-ocean-800"
+                aria-label="Close brochure modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Live Status Summary */}
+            <div className="p-3.5 rounded-2xl bg-ocean-950/80 border border-ocean-800 text-xs space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-white truncate">
+                  {currentSeller?.business_name || user?.name}
+                </span>
+                <span className="font-mono font-bold text-emerald-400 flex-shrink-0">
+                  {approvedListings.length} Live Item{approvedListings.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {currentSeller?.locality}, {currentSeller?.taluk} • Aqua Hobbyists Hub Branded Brochure
+              </p>
+            </div>
+
+            {status !== 'APPROVED' && (
+              <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200">
+                Your seller account is currently <strong>{status}</strong>. Once approved by admin, customers opening this link will see your live brochure.
+              </div>
+            )}
+
+            {status === 'APPROVED' && approvedListings.length === 0 && (
+              <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200">
+                You have <strong>0 approved listings</strong> live right now. Add items via Quick Bulk Add so customers see your products on this link.
+              </div>
+            )}
+
+            {/* Copyable Link Box */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-slate-300 block">
+                Your Permanent Brochure Link (Free)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={brochureUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl glass-input text-xs font-mono text-cyanGlow"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyBrochureLink}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-aqua-500 hover:bg-aqua-400 text-ocean-950 text-xs font-bold flex-shrink-0 transition-colors"
+                >
+                  {copiedBrochureLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedBrochureLink ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-ocean-800">
+              <button
+                type="button"
+                onClick={handleShareBrochureWhatsApp}
+                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg transition-all active:scale-95"
+              >
+                <MessageCircle className="w-4 h-4 fill-current" />
+                <span>Share on WhatsApp</span>
+              </button>
+
+              <a
+                href={brochurePath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-ocean-800 hover:bg-ocean-700 border border-ocean-600 text-slate-100 text-xs font-bold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4 text-cyanGlow" />
+                <span>Preview Brochure</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

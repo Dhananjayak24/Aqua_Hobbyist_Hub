@@ -24,6 +24,7 @@ import { SellersDirectoryPage } from './pages/SellersDirectoryPage';
 import { SearchPage } from './pages/SearchPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { SellerPublicProfilePage } from './pages/seller/SellerPublicProfilePage';
+import { SellerBrochurePage } from './pages/seller/SellerBrochurePage';
 
 // Auth Pages
 import { LoginPage } from './pages/auth/LoginPage';
@@ -127,12 +128,14 @@ import {
 const AppLayout: React.FC = () => {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin') && location.pathname !== '/admin/login';
+  const isBrochureRoute = location.pathname.startsWith('/brochure');
+  const hideGlobalChrome = isAdminRoute || isBrochureRoute;
 
   return (
     <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-hidden box-border">
-      {/* Hide standard navbar & footer in admin portal for clean focused workspace */}
-      {!isAdminRoute && <Navbar />}
-      <LocationPicker />
+      {/* Hide standard navbar & footer in admin portal and standalone digital brochure */}
+      {!hideGlobalChrome && <Navbar />}
+      {!isBrochureRoute && <LocationPicker />}
 
       <main className="flex-1 w-full max-w-full overflow-x-hidden box-border">
         <Routes>
@@ -141,6 +144,7 @@ const AppLayout: React.FC = () => {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/seller/:id" element={<SellerPublicProfilePage />} />
+          <Route path="/brochure/:id" element={<SellerBrochurePage />} />
           <Route path="/fish" element={<CategoryPage />} />
           <Route path="/accessories" element={<CategoryPage />} />
           <Route path="/food" element={<CategoryPage />} />
@@ -764,13 +768,13 @@ const AppLayout: React.FC = () => {
       </main>
 
       {/* Global Footer & Mobile Navigation */}
-      {!isAdminRoute && <Footer />}
-      {!isAdminRoute && <MobileNav />}
+      {!hideGlobalChrome && <Footer />}
+      {!hideGlobalChrome && <MobileNav />}
 
       {/* Network Offline Status, Cloud Auto-Sync & Privacy Transparency Banners */}
       <NetworkStatusBanner />
       <AppSyncManager />
-      {!isAdminRoute && <PrivacyConsentBanner />}
+      {!hideGlobalChrome && <PrivacyConsentBanner />}
     </div>
   );
 };
