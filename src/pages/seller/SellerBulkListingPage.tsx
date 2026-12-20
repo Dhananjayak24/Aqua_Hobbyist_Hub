@@ -167,7 +167,14 @@ export const SellerBulkListingPage: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitProgress, setSubmitProgress] = useState<{ current: number; total: number } | null>(null);
-  const lastAddedRowRef = useRef<HTMLDivElement | null>(null);
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const scrollToRow = (rowId: string) => {
+    const el = rowRefs.current[rowId];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   // Sync default location once seller profile hydrates
   useEffect(() => {
@@ -220,6 +227,23 @@ export const SellerBulkListingPage: React.FC = () => {
   const validRowsCount = useMemo(() => rowStatuses.filter((s) => s.valid).length, [rowStatuses]);
   const anyUploading = useMemo(() => rows.some((r) => r.isUploadingImage), [rows]);
 
+  const invalidTouchedRows = useMemo(() => {
+    const list: Array<{ rowId: string; itemNumber: number; reason: string }> = [];
+    rows.forEach((r, idx) => {
+      const isTouched = r.title.trim() !== '' || r.selling_price.trim() !== '' || r.hasCustomImage;
+      if (!isTouched) return;
+      const check = rowStatuses[idx];
+      if (!check.valid) {
+        list.push({
+          rowId: r.rowId,
+          itemNumber: idx + 1,
+          reason: check.reason || 'Incomplete item',
+        });
+      }
+    });
+    return list;
+  }, [rows, rowStatuses]);
+
   const updateRow = (rowId: string, patch: Partial<BulkItemRow>) => {
     setRows((prev) =>
       prev.map((r) => {
@@ -250,7 +274,7 @@ export const SellerBulkListingPage: React.FC = () => {
     const newRow = createEmptyRow(cat, spId, getFallbackImage(cat, spId));
     setRows((prev) => [...prev, newRow]);
     setTimeout(() => {
-      lastAddedRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scrollToRow(newRow.rowId);
     }, 60);
   };
 
@@ -372,25 +396,34 @@ export const SellerBulkListingPage: React.FC = () => {
     }
 
     // Validate all non-empty rows and highlight any incomplete row
-    let hasInvalid = false;
-    const validatedRows = rows.map((r) => {
+    const invalidFound: Array<{ rowId: string; itemNumber: number; reason: string }> = [];
+    const validatedRows = rows.map((r, idx) => {
       const isTouched = r.title.trim() !== '' || r.selling_price.trim() !== '' || r.hasCustomImage;
       if (!isTouched) return r;
       const check = validateRow(r);
       if (!check.valid) {
-        hasInvalid = true;
-        return { ...r, error: check.reason };
+        const reason = check.reason || 'Incomplete item';
+        invalidFound.push({ rowId: r.rowId, itemNumber: idx + 1, reason });
+        return { ...r, error: reason };
       }
       return { ...r, error: undefined };
     });
 
-    if (hasInvalid) {
+    if (invalidFound.length > 0) {
       setRows(validatedRows);
+      const summary = invalidFound
+        .slice(0, 3)
+        .map((item) => `#${item.itemNumber}: ${item.reason}`)
+        .join(' • ');
+      const extra = invalidFound.length > 3 ? ` (+${invalidFound.length - 3} more)` : '';
       showToast({
         type: 'warning',
-        title: 'Check Highlighted Items',
-        message: 'Some rows are missing a title or valid price. Please fix or remove them.',
+        title: `Fix ${invalidFound.length} Highlighted Item${invalidFound.length === 1 ? '' : 's'}`,
+        message: `${summary}${extra}`,
       });
+      setTimeout(() => {
+        scrollToRow(invalidFound[0].rowId);
+      }, 60);
       return;
     }
 
@@ -566,6 +599,19 @@ export const SellerBulkListingPage: React.FC = () => {
                 <span className="text-[11px] font-mono text-emerald-400 font-semibold">
                   {validRowsCount}/{rows.length} Ready
                 </span>
+                {invalidTouchedRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToRow(invalidTouchedRows[0].rowId)}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-300 bg-rose-950/80 hover:bg-rose-900/80 px-2 py-0.5 rounded-full border border-rose-500/50 transition-colors"
+                  >
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>
+                      Fix #{invalidTouchedRows[0].itemNumber}
+                      {invalidTouchedRows.length > 1 ? ` (+${invalidTouchedRows.length - 1})` : ''}
+                    </span>
+                  </button>
+                )}
               </div>
               <h1 className="text-lg sm:text-2xl font-extrabold text-white font-heading mt-1 leading-tight">
                 Add Multiple Fish &amp; Tools Fast
@@ -695,15 +741,16 @@ export const SellerBulkListingPage: React.FC = () => {
             const isFish = row.category_id === 'cat_fish';
             const isFood = row.category_id === 'cat_food';
             const isGear = row.category_id === 'cat_accessories';
-            const isLast = index === rows.length - 1;
 
             return (
               <div
                 key={row.rowId}
-                ref={isLast ? lastAddedRowRef : null}
+                ref={(el) => {
+                  rowRefs.current[row.rowId] = el;
+                }}
                 className={`rounded-2xl glass-panel border transition-all p-3.5 sm:p-4 space-y-3 shadow-lg ${
                   row.error
-                    ? 'border-rose-500/70 bg-rose-950/20'
+                    ? 'border-rose-500 ring-1 ring-rose-500/60 bg-rose-950/25'
                     : statusCheck.valid
                     ? 'border-emerald-500/40'
                     : 'border-ocean-700/80'
@@ -711,8 +758,8 @@ export const SellerBulkListingPage: React.FC = () => {
               >
                 {/* Card Top Strip: Index + Status + Duplicate / Delete */}
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-ocean-800/70">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-lg bg-ocean-900 border border-ocean-700 text-[11px] font-mono font-bold text-cyanGlow flex items-center justify-center">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-lg bg-ocean-900 border border-ocean-700 text-[11px] font-mono font-bold text-cyanGlow flex items-center justify-center flex-shrink-0">
                       {index + 1}
                     </span>
                     {statusCheck.valid ? (
@@ -721,8 +768,13 @@ export const SellerBulkListingPage: React.FC = () => {
                         <span>Ready</span>
                       </span>
                     ) : (
-                      <span className="text-[11px] text-slate-400">
-                        {row.error || statusCheck.reason}
+                      <span
+                        className={`text-[11px] truncate ${
+                          row.error ? 'text-rose-300 font-semibold flex items-center gap-1' : 'text-slate-400'
+                        }`}
+                      >
+                        {row.error && <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />}
+                        <span className="truncate">{row.error || statusCheck.reason}</span>
                       </span>
                     )}
                   </div>
@@ -1023,15 +1075,33 @@ export const SellerBulkListingPage: React.FC = () => {
       {/* Sticky Bottom Action Bar (Always Thumb-Reachable Above MobileNav) */}
       <div className="fixed bottom-14 md:bottom-0 left-0 right-0 z-40 bg-ocean-950/95 backdrop-blur-xl border-t border-ocean-700/80 px-3 py-2.5 sm:px-6 shadow-2xl">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => handleAddRow()}
-            disabled={isSubmitting}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-cyanGlow text-xs font-bold flex-shrink-0 active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span className="hidden xs:inline">Add Row</span>
-          </button>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => handleAddRow()}
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-ocean-900 hover:bg-ocean-800 border border-ocean-700 text-cyanGlow text-xs font-bold flex-shrink-0 active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden xs:inline">Add Row</span>
+            </button>
+
+            {invalidTouchedRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => scrollToRow(invalidTouchedRows[0].rowId)}
+                disabled={isSubmitting}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/60 text-rose-200 text-xs font-bold flex-shrink-0 active:scale-95"
+                title={`Jump to incomplete item #${invalidTouchedRows[0].itemNumber}`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                <span>
+                  Fix #{invalidTouchedRows[0].itemNumber}
+                  {invalidTouchedRows.length > 1 ? ` (+${invalidTouchedRows.length - 1})` : ''}
+                </span>
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 flex-1 justify-end">
             <button
